@@ -19,7 +19,7 @@ Word indices are from `words.json`. Transitions only where the place or the time
 | 19 | 94 "to" | 97 | to figure out together | Workroom | doctor and engineer argue, pointing | close two-shot, arc | cut |
 | 20 | 98 "what" | 99 | what humanity must get right | Workroom | elder, hydrologist, teacher sketch and nod | medium three-shot | cut |
 | 21 | 103 "After" | 105 | After long debate | Workroom | economist shouts, farmer shrugs, peacekeeper sighs; crossed-out sketches | low across the table | dissolve |
-| 22 | 106 "you" | 109 | you agree on seven questions. One for each day. | Workroom | YOU at the Board; the questions light line by line; clock 16:51:27 | medium on YOU and the Board | cut |
+| 22 | 106 "you" | 109 | you agree on seven questions. One for each day. | Workroom | YOU (right third) point left at the board as its seven lines light one by one; doctor and elder watch it; clock 16:51:27 | full, slow push | cut |
 | 23 | 115 "Today's" | 117 | Today's question: Who makes the decisions? | Workroom | push into Day 1's line, glowing brightest | push | push |
 | 24 | 121 "Right" | 126 | Right now? Politicians rule countries cut apart by imaginary lines | Hall table | the world map of red borders on the table | top-down, slow push | dissolve |
 | 25 | 131 "But" | 133 | But rivers ignore those lines | Valley | aerial: the river slides across the border line | crane down along the river | push |
@@ -33,22 +33,22 @@ Word indices are from `words.json`. Transitions only where the place or the time
 | 33 | 186 "You" | 189 | You came to end it | Hall | his grin dies: slam push into his snake eyes | snap push | cut |
 | 34 | 191 "So" | 197 | So he fights back with the oldest weapon of power | Square | the wall of screens, all his face; headlines CHAOS, PANIC; clock glitches 07:18:52 | low, push | whip-left |
 | 35 | 201 "Fear." | 201 | Fear. | Square | COLLAPSE headline slams; loudspeakers | snap push | cut |
-| 36 | 202 "Without" | 204 | Without us, everything will fall apart! | Square | the Second Politician at the podium, shouting | low from the crowd | cut |
+| 36 | 202 "Without" | 204 | Without us, everything will fall apart! | Square | the Second Politician shouts at the chest-high lectern; the crowd faces him, their backs to us | long lens from the back of the crowd, push | cut |
 | 37 | 208 "Frightened" | 210 | Frightened people cling to the very thing that is hurting them | Square | the crowd, nervous faces | slow dolly across faces | cut |
 | 38 | 219 "Soon," | 222 | Soon, they are begging you to stop | Square | the crowd turns on YOU, pointing, shouting (YOU from behind) | over YOUR shoulder | cut |
-| 39 | 226 "With" | 233 | With minutes left, you give your first decree | Square | clock 00:08:41 red; YOU walk into the crowd with the map; the crowd quiets | tracking with YOU | cut |
+| 39 | 226 "With" | 233 | With minutes left, you give your first decree | Square | clock 00:08:41 red; YOU walk into the crowd with the map; the crowd quiets | tracking with YOU through an aisle in the crowd | cut |
 | 40 | 234 "Politicians" | 236 | Politicians no longer decide | Square | YOU kneel to the child with the brown cup and offer her an edge of the map | medium two-shot | cut |
 | 41 | 238 "The" | 240 | The people do, organized by the rivers they share | Square | you tear it in half together; a glowing river map spreads across the cobbles | push in, then tilt down | cut |
 | 42 | 247 "This" | 249 | This is Watershed Democracy | Square | high: the glowing map covers the square, the crowd looking down at it; title glow | crane up | cut |
 | 43 | 251 "Everyone" | 254 | Everyone joins a circle of about 150 neighbors | Diorama | a ring of neighbours; a ring of light appears round them | crane down | dip-white |
 | 44 | 259 "Small" | 262 | Small enough to know every name | Diorama | neighbours waving, smiling | low dolly along faces | cut |
 | 45 | 265 "Each" | 269 | Each circle elects a man and a woman to represent them | Diorama | a spotlit man and woman step forward onto a platform | medium | cut |
-| 46 | 276 "75" | 280 | 75 circles form a council of 150. That council elects a pair | Diorama | pull up and out: 75 pairs in a ring; the council's pair rises on a higher platform | crane up and out | cut |
+| 46 | 276 "75" | 280 | 75 circles form a council of 150. That council elects a pair | Diorama | the pair walk toward us from the ring and step onto the platform; it rises with them as the council's pair; 75 pairs ring them | low on the pair, then crane up and out | cut |
 | 47 | 291 "Above" | 293 | Above that, elections end | Diorama | ballot boxes pop away | medium, push | cut |
 | 48 | 295 "Seats" | 299 | Seats are filled by lottery, every ninety days | Diorama | the lottery drum spins; the calendar flips to 90 | low, orbit | cut |
-| 49 | 303 "Nobody" | 307 | Nobody can become a career politician | Diorama | new faces pop into the seats on the platform | medium | cut |
-| 50 | 309 "Nobody" | 313 | Nobody can build a mafia | Diorama | a shady figure tries to sit and is spun away | medium, snap | cut |
-| 51 | 314 "Six" | 319 | Six levels are enough to reach every person on Earth | Diorama | the line climbs the new pyramid; the counter rises to everyone on Earth; the old pyramid of politicians crumbles | wide two pyramids, slow push | cut |
+| 49 | 303 "Nobody" | 307 | Nobody can become a career politician | Diorama | three council seats: each sitter shrinks away and a new face pops in, one after another | medium, push | cut |
+| 50 | 309 "Nobody" | 313 | Nobody can build a mafia | Diorama | a shady figure in a top hat sits in the empty middle seat and is spun away on "mafia" | medium, snap | cut |
+| 51 | 314 "Six" | 319 | Six levels are enough to reach every person on Earth | Diorama | the line climbs the new pyramid, counter rising; glide right as the old pyramid of politicians crumbles on "Earth" | pan from the new pyramid to the old | cut |
 | 52 | 324 "And" | 330 | And because every group stays small, nobody can hide | Diorama | many small circles across the floor, top view | top-down crane | cut |
 | 53 | 333 "Everyone" | 338 | Everyone answers to people who know their face | Diorama | two neighbours face to face, smiling | close two-shot | cut |
 | 54 | 341 "A" | 342 | A river doesn't care about your imaginary borders | Valley | aerial: the wetland blooms round the town; neighbours shut the pipe; the water runs clear | crane down | dip-white |
@@ -58,4 +58,4 @@ Word indices are from `words.json`. Transitions only where the place or the time
 | 58 | 365 "You" | 367 | You have six days left | Hall | the six stare; the Eighth Chair pulses a notch brighter | wide, slow push | cut |
 | 59 | (after the voice) | | (end card) | Valley at sunset | the clear river; Join the Evolution at Hydropunk.org | slow drift | dissolve |
 
-Intended flags: seat holders stand behind the table (`behind`); the crown and map shots are inserts; the Diorama wides have small figures by design.
+Intended flags: seat holders deep in the hall and crowd members at the frame edge may be cut or half hidden in moving wides; the crown, map, factory and valley shots are inserts or wides with small or no figures by design; the over-the-shoulder backs of heads sit low under the caption band.
