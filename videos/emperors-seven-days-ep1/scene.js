@@ -493,17 +493,18 @@ const SHOTS = onWords(WORDS, [
   // ===== 12. Cliffhanger
   { word: 357, beat: 357, trans: 'whip-right', name: 'turned to stone', build(s) {
     const { w, h, hs } = hall({ you: null, glow: 1 });
-    const p = hs[0], t0 = 0.55;
-    p.base.expr = 'surprised'; p.swaps([{ t: 0.05, marks: { stone: 0.5 }, expr: 'stunned' }, { t: 0.3, marks: { stone: 1 } }]);
-    const c1 = crumble({ target: p, t0, n: 90, size: 0.06, dustColor: '#6f6a62' }), c2 = crumble({ target: h.plaques[0], t0: t0 + 0.08, n: 24, size: 0.03, color: '#8a6a2a', dustColor: '#6f6a62' });
-    w.scene.add(c1, c2); w.onUpdate((t, ww) => { c1.userData.update(t, ww.camera); c2.userData.update(t, ww.camera); });
+    const p = hs[0], t0 = 0.72;
+    // after the whip settles: grey creeps over him, he cracks, then breaks apart along his own outline
+    p.base.expr = 'surprised'; p.pop = 0; p.swaps([{ t: 0.22, marks: { stone: 0.35 }, expr: 'stunned' }, { t: 0.36, marks: { stone: 0.7 } }, { t: 0.5, marks: { stone: 1 } }]);
+    const c1 = crumble({ target: p, t0, n: 150, size: 0.05, dustColor: '#6f6a62' });   // only his body turns to stone, cracks and falls
+    w.scene.add(c1); w.onUpdate((t, ww) => c1.userData.update(t, ww.camera));
     hs[1].base.expr = 'sly';
     w.focus = hs[0];
     w.cameraFn = shotCam(K([1.0, 1.75, -0.6], [-1.4, 1.1, -3.2], 50), K([0.9, 1.7, -1.0], [-1.4, 1.1, -3.2], 48), { at: 0.1, dur: (s.to - s.from) - 0.2, shake: [{ t: t0, amp: 0.6, dur: 0.5 }] });
     return w; } },
   { word: 358, beat: 362, name: 'the banker', build(s) {
     const { w, h, hs } = hall({ you: null });
-    hs[0].group.visible = false; h.plaques[0].visible = false;
+    hs[0].group.visible = false;
     const b = hs[1]; b.base.pose = 'restRaise'; b.base.expr = 'sly';
     b.talk(wordsIn(WORDS, s, 358, 364));
     const cn = coin(); b.hold(cn, { hand: 'restRaise', side: 'R', fists: false });
@@ -516,7 +517,7 @@ const SHOTS = onWords(WORDS, [
     return w; } },
   { word: 365, beat: 367, name: 'six days left', build(s) {
     const { w, h, hs } = hall({ you: null, glow: 1 });
-    hs[0].group.visible = false; h.plaques[0].visible = false;
+    hs[0].group.visible = false;
     hs.forEach((c, i) => { if (i) { c.base.expr = 'unimpressed'; c.eyeGlow = 1.3; } });
     const tg = at(366)(s);
     w.onUpdate((t) => h.throne.userData.setGlow(1 + 0.18 * ramp(t, tg, tg + 0.6) + 0.25 * Math.max(0, 1 - Math.abs(t - tg - 0.3) / 0.3)));

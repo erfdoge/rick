@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { glow, blendKeepAlpha } from './core.js';
 import { merge } from './geom.js';
 import { rng } from './textures.js';
+import { cardSize } from './card.js';
 
 const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 
@@ -249,10 +250,31 @@ export function crumble({ target, t0 = 1, color = '#9a958d', n = 90, size = 0.11
     const out = p0.clone().sub(ctr).setY(0).normalize();
     return { p0, v: new THREE.Vector3(out.x * (0.3 + R() * 0.9), 0.2 + R() * 1.2, out.z * (0.3 + R() * 0.9) + (R() - 0.5) * 0.6), s: size * (0.45 + R() * 0.9), spin: new THREE.Vector3(R() * 9, R() * 9, R() * 9), delay: (1 - (p0.y - box.min.y) / Math.max(0.01, sz.y)) * 0.18 };
   });
+  // a card breaks along its own outline: chunk starts are sampled from the figure's opaque pixels, laid in the card's
+  // plane as the lens sees it (fixed at the first frame), and they fall away from there (no box of rubble round it)
+  let shaped = !card;
+  const shape = (cam) => {
+    if (!cam) return; shaped = true;
+    const img = card.mat?.uniforms?.map?.value?.image || card.mat?.map?.image; if (!img?.getContext) return;
+    const W = img.width, H = img.height, d = img.getContext('2d').getImageData(0, 0, W, H).data;
+    const [cw, ch] = cardSize(card.cfg), p = obj.position, cp = cam.getWorldPosition(new THREE.Vector3());
+    const vx = cp.x - p.x, vz = cp.z - p.z, nn = Math.hypot(vx, vz) || 1, rx = vz / nn, rz = -vx / nn, lift = card.pivot?.position.y || 0;
+    const RS = rng(seed + 11);
+    for (const c of P) {
+      let px = 0, py = 0;
+      for (let tries = 0; tries < 60; tries++) { px = Math.floor(RS() * W); py = Math.floor(RS() * H); if (d[(py * W + px) * 4 + 3] > 140) break; }
+      const xl = (px / W - 0.5) * cw, yl = (1 - py / H) * ch + lift;
+      c.p0.set(p.x + rx * xl, p.y + yl, p.z + rz * xl);
+      const out = new THREE.Vector3(rx * Math.sign(xl || 1), 0, rz * Math.sign(xl || 1));
+      c.v.set(out.x * (0.15 + RS() * 0.5) + (RS() - 0.5) * 0.3, RS() * 0.6, out.z * (0.15 + RS() * 0.5) + (RS() - 0.5) * 0.3);
+      c.delay = (1 - yl / ch) * 0.2;
+    }
+  };
   const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   let puff = null;
   if (dust) { puff = dustCloud({ at: [ctr.x, fl, ctr.z], r: Math.max(sz.x, sz.z) * 0.6 + 0.3, h: sz.y * 0.7, n: 34, size: Math.max(0.5, Math.min(1.6, sz.y * 0.55)), color: dustColor, t0, seed }); g.add(puff); }
   g.userData.update = (t, cam) => {
+    if (!shaped) shape(cam);
     obj.visible = t < t0;
     if (puff) puff.userData.update(t, cam);
     P.forEach((c, i) => {
