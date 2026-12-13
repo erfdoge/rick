@@ -1,4 +1,6 @@
 node_modules/
 .chrome/
+.models/
+.setup.json
 videos/*/out/
 *.raw

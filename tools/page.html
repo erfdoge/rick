@@ -20,6 +20,21 @@ const mod = await import('/video/scene.js');
 const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
 const post = (p, body, json = false) => fetch(`${S}${p}`, { method: 'POST', body: json ? JSON.stringify(body) : body });
 
+/** Draws a board label (shot number and time) into the top-left corner of a bottom-up RGBA frame. */
+function stamp(pixels, text) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  x.font = '900 56px Montserrat'; const w = Math.ceil(x.measureText(text).width) + 40, h = 84;
+  c.width = w; c.height = h; x.font = '900 56px Montserrat';
+  x.fillStyle = 'rgba(0,0,0,0.72)'; x.beginPath(); x.roundRect(0, 0, w, h, 18); x.fill();
+  x.fillStyle = '#ffe14a'; x.textBaseline = 'middle'; x.fillText(text, 20, h / 2 + 3);
+  const img = x.getImageData(0, 0, w, h).data, X0 = 24, Y0 = 24;
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) {
+    const s = (y * w + i) * 4, a = img[s + 3] / 255; if (!a) continue;
+    const d = ((1920 - 1 - (Y0 + y)) * 1080 + X0 + i) * 4;
+    for (let k = 0; k < 3; k++) pixels[d + k] = Math.round(pixels[d + k] * (1 - a) + img[s + k] * a);
+  }
+}
+
 if (!S) {
   const sc = await mod.default(cv, { blur: q.get('blur') || 'off', present: true, look: q.get('look') || 'lit' });
   document.body.appendChild(cv); sc.render(parseFloat(q.get('t') || '1'));
@@ -27,7 +42,9 @@ if (!S) {
   try {
     let sc = null, blurNow = null;
     const scene = async (blur) => { if (blur !== blurNow) { sc = await mod.default(cv, { blur, present: false, look: q.get('look') || 'lit' }); blurNow = blur; } return sc; };
-    await post('/hello', { w: WID, gpu: (await scene('off')).core.gpu, duration: sc.timing().duration, shots: sc.shots.map((s) => [s.from, s.to]) }, true);
+    const s0 = await scene('off');
+    await post('/hello', { w: WID, gpu: s0.core.gpu, duration: s0.timing().duration,
+      shots: s0.shots.map((s) => ({ from: s.from, to: s.to, beat: s.beat, name: s.name, size: s.size })) }, true);
     const times = [];
     for (;;) {
       const job = await (await fetch(`${S}/next?w=${WID}`)).json();
@@ -37,6 +54,7 @@ if (!S) {
         const s = await scene(job.blur);
         const r = s.render(job.t);
         times.push(r.ms);
+        if (job.label) stamp(r.pixels, job.label);
         await post(`/frame?f=${job.f}`, r.pixels);
       }
       if (job.type === 'audit') { const s = await scene('off'); await post('/stat', { kind: 'audit', audit: s.audit({ step: 0.25 }) }, true); }

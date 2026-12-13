@@ -1,54 +1,67 @@
 #!/usr/bin/env node
-// One-time setup: downloads Chrome's headless shell into .chrome/ (the renderer runs three.js in it) and checks ffmpeg.
-// Run after `npm install`:  npm run setup
-import { spawn, spawnSync } from 'node:child_process';
+// One-time setup (safe to run again; it skips what is already there): Chrome's headless shell into .chrome/ (three.js
+// renders in it), ffmpeg, the speech models into .models/ (narration timing), then one test launch of Chrome that says
+// whether it draws on the graphics chip or the processor.
+//   npm run setup            everything
+//   npm run setup -- --quick skip the models (render only)
+import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
-import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { Browser, detectBrowserPlatform, install, resolveBuildId } from '@puppeteer/browsers';
+import { findChrome, findFfmpeg, isSoftware, KIT, noGpu, startChrome } from './chrome.mjs';
+import { ASR_MODEL, ensureModel, FA_MODEL } from './narration.mjs';
 
-const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const cacheDir = path.join(KIT, '.chrome');
-const platform = detectBrowserPlatform();
-if (!platform) { console.error('This computer is not a platform Chrome ships for.'); process.exit(1); }
-// The build the kit renders with, pinned so every install draws the same frames. CHROME_BUILD=stable picks the newest.
-const PINNED = '158.0.8127.107';
-const buildId = process.env.CHROME_BUILD === 'stable' ? await resolveBuildId(Browser.CHROMEHEADLESSSHELL, platform, 'stable') : (process.env.CHROME_BUILD || PINNED);
-console.log(`Chrome headless shell ${buildId} for ${platform} -> .chrome/`);
-let last = -1;
-const b = await install({ browser: Browser.CHROMEHEADLESSSHELL, buildId, cacheDir, platform, downloadProgressCallback: (d, t) => { if (t) { const p = Math.floor((d / t) * 10); if (p !== last) { last = p; console.log(`  ${p * 10} %`); } }; } });
-console.log(`\n  ok: ${b.executablePath}`);
-const ff = path.join(KIT, 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
-const ffOk = fs.existsSync(ff) || spawnSync('ffmpeg', ['-version']).status === 0;
-if (!ffOk) {
+const t0 = Date.now();
+const quick = process.argv.includes('--quick');
+// 1. Chrome's headless shell, pinned so every install draws the same frames (CHROME_BUILD=stable picks the newest)
+if (!process.env.CHROME && !findChrome({ exit: false })) {
+  const platform = detectBrowserPlatform();
+  if (!platform) { console.error('This computer is not a platform Chrome ships for.'); process.exit(1); }
+  const PINNED = '158.0.8127.107';
+  const buildId = process.env.CHROME_BUILD === 'stable' ? await resolveBuildId(Browser.CHROMEHEADLESSSHELL, platform, 'stable') : (process.env.CHROME_BUILD || PINNED);
+  console.log(`Chrome headless shell ${buildId} for ${platform} -> .chrome/`);
+  let last = -1;
+  await install({ browser: Browser.CHROMEHEADLESSSHELL, buildId, cacheDir: path.join(KIT, '.chrome'), platform,
+    downloadProgressCallback: (d, t) => { if (t) { const p = Math.floor((d / t) * 4); if (p !== last) { last = p; process.stdout.write(`  ${p * 25} %\n`); } } } });
+}
+console.log(`Chrome: ${findChrome()}`);
+// 2. ffmpeg
+if (!findFfmpeg({ exit: false })) {
   console.log('ffmpeg: fetching the ffmpeg-static binary...');
   spawnSync(process.execPath, [path.join(KIT, 'node_modules', 'ffmpeg-static', 'install.js')], { stdio: 'inherit', cwd: path.join(KIT, 'node_modules', 'ffmpeg-static') });
 }
-console.log(fs.existsSync(ff) ? `ffmpeg: ok (${ff})` : spawnSync('ffmpeg', ['-version']).status === 0 ? 'ffmpeg: ok (on PATH)' : 'ffmpeg: missing. Install it from ffmpeg.org and put it on PATH, or set FFMPEG=/path/to/ffmpeg');
-
-// First launch: the operating system checks a newly downloaded browser once, and Chrome builds its graphics caches.
-// Doing it here, on a tiny page, keeps the first render fast and proves Chrome draws on the graphics chip.
-console.log('Chrome: first launch and graphics check (up to a minute the first time)...');
-const gpu = await new Promise((ok) => {
+const ff = findFfmpeg({ exit: false });
+console.log(ff ? `ffmpeg: ${ff}` : 'ffmpeg: missing. Install it from ffmpeg.org and put it on PATH, or set FFMPEG=/path/to/ffmpeg');
+// 3. the speech models for narration timing (about 530 MB, once)
+if (!quick) {
+  try { console.log(`speech recogniser: ${ensureModel(ASR_MODEL)}`); console.log(`word aligner: ${ensureModel(FA_MODEL)}`); }
+  catch (e) { console.error(`speech models: ${e.message}. Narration timing will download them on first use.`); }
+}
+// 4. one Chrome launch on a tiny page: proves it starts and says what it draws on
+console.log('Chrome: test launch...');
+const res = await new Promise((ok) => {
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'cutout-setup-'));
+  let ch = null, to = null;
+  const done = (r) => { clearTimeout(to); if (ch) { ch.expected = true; try { ch.kill('SIGKILL'); } catch {} } srv.close(); try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} ok(r); };
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
-    if (u.pathname === '/gpu') { res.end('ok'); done(u.searchParams.get('r')); return; }
+    if (u.pathname === '/gpu') { res.end('ok'); done({ gpu: u.searchParams.get('r') }); return; }
     res.setHeader('content-type', 'text/html');
     res.end(`<canvas id=c></canvas><script>const g=document.getElementById('c').getContext('webgl2');const d=g&&g.getExtension('WEBGL_debug_renderer_info');fetch('/gpu?r='+encodeURIComponent(d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):'no WebGL2'))</script>`);
   });
-  let ch = null, to = null;
-  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'cutout-setup-'));
-  const done = (r) => { clearTimeout(to); try { ch?.kill('SIGKILL'); } catch {} srv.close(); try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} ok(r); };
   srv.listen(0, '127.0.0.1', () => {
-    const angle = process.platform === 'darwin' ? 'metal' : process.platform === 'win32' ? 'd3d11' : 'vulkan';
-    ch = spawn(b.executablePath, [`--use-angle=${angle}`, '--use-gl=angle', '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run', `--user-data-dir=${prof}`, `http://127.0.0.1:${srv.address().port}/`], { stdio: 'ignore' });
-    to = setTimeout(() => done(null), 180000);
+    ch = startChrome(`http://127.0.0.1:${srv.address().port}/`, prof);
+    ch.on('exit', (code) => { if (!ch.expected) done({ error: `Chrome stopped with code ${code}:\n${ch.tail.trim().split('\n').slice(-12).join('\n')}` }); });
+    to = setTimeout(() => done({ error: 'no answer from Chrome in 3 minutes' }), 180000);
   });
 });
-if (!gpu) { console.error('Chrome: no answer from the headless shell in 3 minutes. Run npm run setup again; if it repeats, restart the computer and retry.'); process.exit(1); }
-if (/swiftshader|llvmpipe|software/i.test(gpu) || /no WebGL2/.test(gpu)) { console.error(`Chrome: drawing on the processor (${gpu}). The renderer needs the graphics chip: update the graphics driver and run setup again.`); process.exit(1); }
-console.log(`Chrome: ok, drawing on ${gpu}`);
-const ex = fs.existsSync(path.join(KIT, 'videos', 'why-nasa-floods-every-shuttle', 'scene.js'));
-console.log(ex ? 'Setup done. Try: node tools/render.mjs videos/why-nasa-floods-every-shuttle --board' : 'Setup done. Ask Claude for a 3D cutout Short.');
+if (res.error) { console.error(`Chrome: ${res.error}\nRun npm run setup again; if it repeats, delete the .chrome folder and run it once more.`); process.exit(1); }
+if (/no WebGL2/.test(res.gpu)) { console.error('Chrome: no WebGL2 here. Update the graphics driver and run setup again.'); process.exit(1); }
+const soft = isSoftware(res.gpu);
+fs.writeFileSync(path.join(KIT, '.setup.json'), JSON.stringify({ when: new Date().toISOString(), gpu: res.gpu, software: soft, cores: os.cpus().length, platform: process.platform }, null, 2) + '\n');
+console.log(soft
+  ? `Chrome: ok, drawing on the processor (${res.gpu}${noGpu() ? '; this machine has no graphics device' : ''}). Renders work, about 0.5 s per final frame on 4 cores: a one-minute Short takes 15 to 20 minutes.`
+  : `Chrome: ok, drawing on the graphics chip (${res.gpu}).`);
+console.log(`Setup done in ${Math.round((Date.now() - t0) / 1000)} s.`);
