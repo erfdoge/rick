@@ -83,14 +83,17 @@ const SHOTS = onWords(WORDS, [
     w.onUpdate((t) => { S.hero.level(lvl(t)); S.valve.rotation.z = -Math.min(t, tw + 2) * 2.4; S.hero.waterTex.offset.set(t * 0.03, t * 0.05); });
     h.swaps([{ t: at(10)(s), pose: 'point', expr: 'smug' }, { t: tf, pose: 'cheer', expr: 'happy' }]);
     // medium on the hero at the valve, then a long crane up and back that reveals the tower, the flooded basin and the stack
-    cam(w, frameShot([h], { size: 'medium', yaw: -0.35, x: 0.42 }), K([-24, 30, 60], [-14, 15, 6], 68), { at: 1.1, dur: 3.4, drift: [0.2, 0.05, -0.15], sun: { az: 2.8 } });
+    // …then keeps going: a slow push toward the stack that accelerates into the whip out
+    const A = frameShot([h], { size: 'medium', yaw: -0.35, x: 0.42 }), B = K([-24, 30, 60], [-14, 15, 6], 68), C = K([-21, 25, 47], [-12, 14, 4], 64);
+    aimSun(w.siteSun, A.pos, A.look, { az: 2.8 });
+    w.cameraFn = keyedCamera([{ t: 0, ...A }, { t: 1.1, ...A }, { t: 4.4, ...B }, { t: s.to - s.from, ...C, ease: 'in' }], { drift: [0.05, 0.02, -0.04], wobble: 0.14 });
     return w; } },
   { word: 26, beat: 32, trans: 'whip-left', name: 'jaw drop', build(s) {   // In the control room, his boss's jaw hits the desk.
     const w = new World(); buildControlRoom(w);
     const b = card(w, 'boss', [0, 0, 0.35], { pose: 'stand', expr: 'neutral' });
     b.behind = true;                                  // behind his desk, on purpose
     b.swaps([{ t: at(32)(s) - 0.05, pose: 'stunned', expr: 'stunned' }]);
-    cam(w, K([0.9, 2.3, 5.4], [0, 1.45, 0.3], 55), K([0.25, 2.0, 2.9], [0, 1.62, 0.3], 45), { at: at(32)(s) - 0.35, dur: 0.55, ease: 'snap', drift: [-0.05, 0, -0.03], shake: [{ t: at(33)(s), amp: 0.5, dur: 0.4 }] });
+    cam(w, K([0.9, 2.3, 5.4], [0, 1.45, 0.3], 55), K([0.25, 1.9, 3.1], [0, 1.36, 0.3], 47), { at: at(32)(s) - 0.35, dur: 0.55, ease: 'snap', drift: [-0.05, 0, -0.03], shake: [{ t: at(33)(s), amp: 0.5, dur: 0.4 }] });
     return w; } },
   { word: 36, beat: 39, trans: 'push', name: 'boss shouts', build(s) {   // "300,000 gallons? You're watering a rocket like a houseplant!"
     const w = new World(); buildControlRoom(w);
@@ -137,7 +140,7 @@ const SHOTS = onWords(WORDS, [
     // the sign whole in frame, focus on it while he points, then onto him when he shouts
     const board = [FENCE_X - 3.4, 2.0, 9.0];
     w.focus = (t) => (t < at(69)(s) ? words(sign) : b);
-    cam(w, frameShot([b, board], { size: 0.12, yaw: 0.1, x: 0.52 }), frameShot([b, board], { size: 0.125, yaw: -0.1, x: 0.5 }), { at: at(67)(s), dur: 1.2, drift: [0.02, 0, -0.03] });
+    cam(w, frameShot([b, board], { size: 0.12, yaw: 0.1, x: 0.52 }), frameShot([b, board], { size: 0.112, yaw: -0.1, x: 0.5 }), { at: at(67)(s), dur: 1.2, creep: 0.3, drift: [0.02, 0, -0.03] });
     return w; } },
   { word: 72, beat: 84, trans: 'dissolve', name: 'the duck', build(s) {   // Every morning, his rival squeaks a rubber duck over the fence, "Nice bathtub! Want a duck for your rocket?"
     const { w } = site([FENCE_X, 4], 16);
@@ -148,7 +151,7 @@ const SHOTS = onWords(WORDS, [
     r.talk(wordsIn(WORDS, s, 83, 90));
     h.swaps([{ t: at(84)(s), expr: 'angry' }]);
     r.swaps([{ t: at(83)(s), expr: 'happy' }, { t: at(88)(s), expr: 'smug' }]);
-    cam(w, frameShot([h, r], { size: 'full', yaw: -0.35, x: 0.5 }), frameShot([r], { size: 'close', yaw: -0.3, x: 0.55 }), { at: at(83)(s) - 0.35, dur: 0.9, drift: [0.02, 0, -0.03] });
+    cam(w, frameShot([h, r], { size: 0.12, yaw: -0.35, x: 0.5 }), frameShot([r], { size: 'close', yaw: -0.3, x: 0.55 }), { at: at(83)(s) - 0.35, dur: 0.9, creep: 0.12, drift: [0.02, 0, -0.03] });
     return w; } },
   { word: 91, beat: 101, trans: 'whip-left', size: 'wide', name: 'test fire', build(s) {   // When both shuttles test-fire their engines, the rival's dry pad rings like a giant bell, while his wet pad barely hums.
     const { w, s: S } = site([30, -8], 60);
@@ -170,9 +173,10 @@ const SHOTS = onWords(WORDS, [
     const w = new World(); buildControlRoom(w);
     const b = card(w, 'boss', [0.3, 0, -3.6], { pose: 'hips', expr: 'neutral' });
     const t1 = card(w, 'tech', [-2.4, 0, -4.2], { pose: 'stand', expr: 'neutral' });
+    b.behind = true;                                  // at the window, behind the console
     b.swaps([{ t: at(118)(s), pose: 'raise', expr: 'surprised' }]);
     t1.swaps([{ t: at(118)(s) + 0.1, pose: 'cheer', expr: 'happy' }]);
-    cam(w, K([1.2, 1.9, 2.6], [-0.4, 1.7, -4.6], 60), frameShot([b, t1], { size: 0.2, yaw: 0.1, x: 0.5 }), { at: at(116)(s) - 0.3, dur: 1.4, drift: [0, 0, -0.05], shake: [{ t: at(118)(s) + 0.2, amp: 0.35, dur: 0.6 }] });
+    cam(w, frameShot([b, t1], { size: 0.12, yaw: 0.3, x: 0.5 }), frameShot([b, t1], { size: 0.2, yaw: 0.1, x: 0.5 }), { at: at(116)(s) - 0.3, dur: 1.4, drift: [0, 0, -0.05], shake: [{ t: at(118)(s) + 0.2, amp: 0.35, dur: 0.6 }] });
     return w; } },
   { word: 125, beat: 140, trans: 'whip-right', size: 'wide', name: 'the roar slams', build(s) {   // On the dry pad, the roar slams into bare steel and bounces straight back up, rattling the rival's shuttle until its heat tiles chatter.
     const { w, s: S } = site([RP[0], RP[2]], 34);
@@ -235,7 +239,7 @@ const SHOTS = onWords(WORDS, [
     const h = card(w, 'hero', [-24.5, 0, 27.35], { pose: 'cheer', expr: 'happy' });   // low and to the side: clear of the caption as the lens tilts up
     animateFx(w);
     w.focus = 30;
-    cam(w, K([-25.6, 0.7, 31.2], [-8, 9, 0], 62), K([-26.0, 0.75, 31.6], [-3, 17, 0], 62), { at: 0.5, dur: 1.7, drift: [0.03, 0, -0.03], sun: false });
+    cam(w, K([-25.6, 0.35, 31.2], [-8, 9, 0], 62), K([-26.0, 0.4, 31.6], [-6, 11, 0], 62), { at: 0.5, dur: 1.7, drift: [0.03, 0, -0.03], sun: false });
     return w; } },
   { word: 204, beat: 211, trans: 'whip-right', size: 'wide', name: 'destroys itself', build(s) {   // But without that water, the shuttle literally destroys itself with its own roar!
     const { w, s: S } = site([RP[0], RP[2]], 30);

@@ -72,8 +72,11 @@ export function soundRings({ at = [0, 0, 0], t0 = 0, t1 = 3, every = 0.35, color
     const mat = blendKeepAlpha(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), transparent: true, side: THREE.DoubleSide, fog: false }), true);
     const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.018, 6, 72), mat); m.rotation.x = Math.PI / 2; g.add(m); rings.push(m);
   }
-  const fiz = mode === 'fizzle';
-  g.userData.update = (t) => {
+  const fiz = mode === 'fizzle', cp = new THREE.Vector3();
+  // lens guard: a ring passing close to the camera (its tube grows with its radius) fades out instead of sweeping a
+  // white sheet across the frame
+  g.userData.update = (t, cam) => {
+    if (cam) cam.getWorldPosition(cp);
     rings.forEach((m, i) => {
       const born = t0 + (Math.floor((t - t0) / every) - i) * every, age = t - born;
       if (t < t0 || born > t1 || born < t0 || age < 0 || age > life) { m.visible = false; return; }
@@ -82,7 +85,10 @@ export function soundRings({ at = [0, 0, 0], t0 = 0, t1 = 3, every = 0.35, color
       let y = at[1] + vy * age;
       if (mode === 'bounce' && y < floor) y = floor + (floor - y) * 0.8;
       m.position.set(at[0], y, at[2]); m.scale.setScalar(r);
-      m.material.opacity = (fiz ? 0.45 : 1) * (1 - u) * Math.min(1, age / 0.08);
+      let near = 1;
+      if (cam) { const rho = Math.hypot(cp.x - at[0], cp.z - at[2]), d = Math.hypot(rho - r, cp.y - y); near = Math.min(1, Math.max(0, (d - 1.5) / 3)); }
+      m.visible = near > 0.01;
+      m.material.opacity = (fiz ? 0.45 : 1) * (1 - u) * Math.min(1, age / 0.08) * near;
     });
   };
   g.userData.update(0);
@@ -187,6 +193,6 @@ export function bubbles({ box = [-1, 1, 0, 2, -0.3, 0.3], n = 40, size = 0.05, s
 export function animateFx(world) {
   const list = [];
   world.scene.traverse((o) => { if (typeof o.userData.update === 'function') list.push(o); });
-  world.onUpdate((t) => { for (const o of list) o.userData.update(t); });
+  world.onUpdate((t, w) => { for (const o of list) o.userData.update(t, w.camera); });
   return list.length;
 }

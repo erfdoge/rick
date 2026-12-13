@@ -17,7 +17,7 @@ const V = (a) => new THREE.Vector3(...a);
 
 /**
  * keys: [{ t, pos:[x,y,z], look:[x,y,z], fov?, ease?, orbit? }] sorted by t (shot-local seconds).
- * The segment into a key uses that key's ease (default 'smooth'). orbit: true swings that segment round the look point
+ * The segment into a key uses that key's ease (a name in EASE, or a function 0..1 → 0..1; default 'smooth'). orbit: true swings that segment round the look point
  * at a steady distance (an arc), instead of a straight line. Between moves the camera holds its key.
  * drift: m/s (world vector) added through the whole shot, holds and moves alike, so the camera never stops and never
  * jolts where a hold meets a move. wobble: handheld sway in degrees (0 for none). shake: impacts, [{ t, amp, dur }]
@@ -25,7 +25,7 @@ const V = (a) => new THREE.Vector3(...a);
  * Returns (t, camera) => applies the pose; fn.pose(t) → { pos, look, fov }.
  */
 export function keyedCamera(keys, { drift = [0, 0, 0], wobble = 0.14, seed = 0, shake = [] } = {}) {
-  const K = keys.map((k) => ({ t: k.t, pos: V(k.pos), look: V(k.look), fov: k.fov ?? FOV.default, ease: EASE[k.ease || 'smooth'] || EASE.smooth, orbit: !!k.orbit }));
+  const K = keys.map((k) => ({ t: k.t, pos: V(k.pos), look: V(k.look), fov: k.fov ?? FOV.default, ease: typeof k.ease === 'function' ? k.ease : EASE[k.ease || 'smooth'] || EASE.smooth, orbit: !!k.orbit }));
   const dv = V(drift);
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), dA = new THREE.Vector3(), dB = new THREE.Vector3();
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
@@ -85,13 +85,29 @@ export function keyedCamera(keys, { drift = [0, 0, 0], wobble = 0.14, seed = 0, 
   return fn;
 }
 
+/** An ease that leaves at slope m0 (so a move can pick up a creep's speed) and lands with zero speed (cubic Hermite). */
+export const easeFrom = (m0) => (u) => m0 * (u - 2 * u * u + u * u * u) + (3 * u * u - 2 * u * u * u);
+
 /**
- * The standard shot camera: lands settled on A, holds (drifting), makes one eased move to B starting at `at` (shot-local
- * s) over `dur` s, then holds B (drifting). A and B are { pos, look, fov } (frameShot() gives them). With no B it just
- * drifts on A. Options: ease ('smooth'), orbit (arc round the subject), drift (m/s), wobble (deg), seed, shake.
+ * The standard shot camera: lands on A, holds (drifting), makes one eased move to B starting at `at` (shot-local s) over
+ * `dur` s, then holds B (drifting). A and B are { pos, look, fov } (frameShot() gives them). With no B it just drifts on A.
+ * Options: ease ('smooth'), orbit (arc round the subject), drift (m/s), wobble (deg), seed, shake;
+ * creep (0..0.5): the share of the A→B path covered slowly and steadily during the hold, so a long hold never sits still;
+ * the move then picks up from that speed with no stop between;
+ * exit ('in'): after B, keep going past it, accelerating, as far again as `exitBy` (0.1) of the A→B path: use it when the
+ * shot leaves on a whip or a push, so the camera is already moving into the transition.
  */
-export function shotCam(A, B, { at = 0.9, dur = 1.2, ease = 'smooth', orbit = false, drift = [0.04, 0, -0.04], wobble = 0.14, seed = 0, shake = [] } = {}) {
-  const keys = B ? [{ t: 0, ...A }, { t: at, ...A }, { t: at + dur, ...B, ease, orbit }] : [{ t: 0, ...A }];
+export function shotCam(A, B, { at = 0.9, dur = 1.2, ease = 'smooth', orbit = false, drift = [0.04, 0, -0.04], wobble = 0.14, seed = 0, shake = [], creep = 0, exit = null, exitBy = 0.1, end = 8 } = {}) {
+  if (!B) return keyedCamera([{ t: 0, ...A }], { drift, wobble, seed, shake });
+  const lerp = (k, u) => ({ pos: k.A.pos.map((v, i) => v + (k.B.pos[i] - v) * u), look: k.A.look.map((v, i) => v + (k.B.look[i] - v) * u), fov: (k.A.fov ?? FOV.default) + ((k.B.fov ?? FOV.default) - (k.A.fov ?? FOV.default)) * u });
+  const keys = [{ t: 0, ...A }];
+  let moveEase = ease;
+  if (creep > 0) {
+    keys.push({ t: at, ...lerp({ A, B }, creep), ease: 'linear', orbit });
+    moveEase = easeFrom(((creep / Math.max(0.05, at)) * dur) / (1 - creep));
+  } else keys.push({ t: at, ...A });
+  keys.push({ t: at + dur, ...B, ease: moveEase, orbit });
+  if (exit) keys.push({ t: at + dur + Math.max(0.5, end - at - dur), ...lerp({ A, B }, 1 + exitBy), ease: 'in', orbit });
   return keyedCamera(keys, { drift, wobble, seed, shake });
 }
 
