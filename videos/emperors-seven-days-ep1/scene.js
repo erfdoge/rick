@@ -37,11 +37,11 @@ function walk(w, c, keys, { pose = 'walk', rest = null } = {}) {
   });
 }
 const hallSeat = (i) => SEATS[i].holder;
-/** The Hall with the seven seated, YOU at the foot of the table (back view by default). */
+/** The Hall with the seven standing at the table (no chairs), YOU at the foot of the table (back view by default). */
 function hall({ you = 'back', crowned = true, lights = 1, glow = 1, holders = true, map = null, eyes = 1 } = {}) {
   const w = new World(); const h = buildHall(w, { throneGlow: glow, map });
   h.pools.forEach((p) => p.set(lights));
-  const hs = holders ? SEATS.map((s, i) => { const c = card(w, SEAT_HOLDERS[i], s.holder, { pose: 'sit', expr: i % 2 ? 'sly' : 'smug' }); c.seatFacing = [-s.side, 0]; c.behind = true; c.eyeGlow = eyes; return c; }) : [];
+  const hs = holders ? SEATS.map((s, i) => { const c = card(w, SEAT_HOLDERS[i], s.holder, { pose: 'rest', expr: i % 2 ? 'sly' : 'smug' }); c.behind = true; c.eyeGlow = eyes; return c; }) : [];
   const me = you ? card(w, crowned ? YOU_CROWNED : YOU, [0, 0, 0.6], { marks: { back: you === 'back' }, expr: 'determined' }) : null;
   return { w, h, hs, me };
 }
@@ -56,8 +56,6 @@ function mapSheet(tex = worldMapTex(), wd = 0.64, ht = 0.32) {
 /** A gold coin for the Banker's knuckles. */
 function coin() { const g = new THREE.Group(); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.008, 28).rotateX(Math.PI / 2), new THREE.MeshPhongMaterial({ color: '#f2c230', emissive: '#6a4a08', emissiveIntensity: 0.6, shininess: 90, specular: '#fff4c0' })); g.add(m); g.userData.disc = m; return g; }
 const crowdLooks = townsfolk(18);
-/** A council chair on the platform (seat at sitting height above the platform top, back behind the sitter). */
-function benchChair(x, top = 0.45) { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.5).translate(0, 0.37, 0), L('#2f7f6f'))); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.8, 0.07).translate(0, 0.81, -0.24), L('#2f7f6f'))); for (const sx of [-0.27, 0.27]) for (const sz of [-0.2, 0.2]) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.05).translate(sx, 0.17, sz), L('#1f4f45'))); g.position.set(x, top, -0.3); g.traverse((o) => { o.castShadow = o.receiveShadow = true; }); return g; }
 
 // ---------------------------------------------------------------- shots
 const SHOTS = onWords(WORDS, [
@@ -102,7 +100,7 @@ const SHOTS = onWords(WORDS, [
     const c = hs[i], sd = SEATS[i], side = sd.side;
     c.base.expr = ['grin', 'sly', 'smug', 'grin', 'sly', 'smug', 'angry'][i];
     // he leans in toward the light: forward over the table edge a little
-    w.onUpdate((t) => { const k = ramp(t, 0.05, 0.35); c.group.position.set(side * (1.28 - 0.08 * k), 0, sd.z); c.motion.lean = -side * 0.08 * k; h.chairs[i].userData.flash(Math.max(0, 1 - Math.abs(t - 0.25) / 0.6)); });
+    w.onUpdate((t) => { const k = ramp(t, 0.05, 0.35); c.group.position.set(side * (1.25 - 0.06 * k), 0, sd.z); c.motion.lean = -side * 0.08 * k; h.plaques[i].userData.flash(Math.max(0, 1 - Math.abs(t - 0.25) / 0.6)); });
     w.focus = c;
     const yaw = -side * 0.75, hat = SEAT_HOLDERS[i].hat === 'tophat', hgt = i % 2 === 0 ? 1.1 : 1.55;
     const A = frameShot([c], { size: hat ? 0.22 : 0.26, yaw: yaw + side * 0.12, height: hgt, fov: 46, headAt: hat ? 0.47 : 0.42 });
@@ -419,11 +417,10 @@ const SHOTS = onWords(WORDS, [
         const w = dio();
         const pf = platform(2.4, 0.45); pf.scale.set(1, 1, 0.5); w.scene.add(pf);
         const seats = [-0.9, 0, 0.9];
-        seats.forEach((x) => w.scene.add(benchChair(x)));
         // each seat's sitter rotates out (shrinks away) and a new face pops in: nobody keeps the seat
         seats.forEach((x, k) => {
-          const old = card(w, crowdLooks[(k * 3 + 1) % crowdLooks.length], [x, 0.45, -0.15], { pose: 'sit', expr: 'smile' });
-          const nu = card(w, crowdLooks[(k * 3 + 8) % crowdLooks.length], [x, 0.45, -0.15], { pose: 'sit', expr: 'happy' });
+          const old = card(w, crowdLooks[(k * 3 + 1) % crowdLooks.length], [x, 0.45, -0.15], { pose: 'stand', expr: 'smile' });
+          const nu = card(w, crowdLooks[(k * 3 + 8) % crowdLooks.length], [x, 0.45, -0.15], { pose: 'stand', expr: 'happy' });
           const tk = 0.55 + k * 0.32;
           w.onUpdate((t) => { const o = 1 - ramp(t, tk, tk + 0.18), u = ramp(t, tk + 0.16, tk + 0.38); old.group.scale.setScalar(Math.max(0.001, o)); nu.group.scale.setScalar(Math.max(0.001, u * (1 + 0.25 * Math.sin(u * Math.PI)))); });
         });
@@ -432,14 +429,13 @@ const SHOTS = onWords(WORDS, [
       { word: 309, beat: 313, name: 'no mafia', build(s) {
         const w = dio();
         const pf = platform(2.4, 0.45); pf.scale.set(1, 1, 0.5); w.scene.add(pf);
-        [-0.9, 0, 0.9].forEach((x) => w.scene.add(benchChair(x)));
-        card(w, crowdLooks[8], [-0.9, 0.45, -0.15], { pose: 'sit', expr: 'smile' }); card(w, crowdLooks[7], [0.9, 0.45, -0.15], { pose: 'sit', expr: 'smile' });
+        card(w, crowdLooks[8], [-0.9, 0.45, -0.15], { pose: 'stand', expr: 'smile' }); card(w, crowdLooks[7], [0.9, 0.45, -0.15], { pose: 'stand', expr: 'smile' });
         const MAFIA = { style: 'detailed', id: 'mafia', outfit: 'suit', body: '#22222a', pattern: ['pinstripe'], tie: '#c8102e', hat: 'tophat', hatColor: '#1a1a1e', hatBand: '#c8102e', glasses: 'square', glassesColor: '#111', beard: 'mustache', legs: '#1a1a1e' };
         const m = card(w, MAFIA, [0.62, 0.45, 0.25], { pose: 'walk', expr: 'sly' });
         const tSpin = at(313)(s);
         // he walks in from the right, steps up onto the platform, turns to sit in the empty middle seat
-        walk(w, m, [[0, [0.62, 0.45, 0.25]], [Math.max(0.3, tSpin - 0.45), [0, 0.45, -0.15]]], { rest: 'sit' });
-        m.swaps([{ t: tSpin - 0.35, pose: 'sit' }, { t: tSpin, pose: 'stunned', expr: 'stunned' }]);
+        walk(w, m, [[0, [0.62, 0.45, 0.25]], [Math.max(0.3, tSpin - 0.45), [0, 0.45, -0.15]]], { rest: 'hips' });
+        m.swaps([{ t: tSpin - 0.35, pose: 'hips' }, { t: tSpin, pose: 'stunned', expr: 'stunned' }]);
         w.onUpdate((t) => { if (t > tSpin) { const u = t - tSpin; m.group.position.set(-u * 5, 0.45 + u * 1.2 - 3 * u * u, -0.15 + u * 2); m.pivot.rotation.z = u * 14; } else m.pivot.rotation.z = 0; });
         w.cameraFn = shotCam(K([0, 1.85, 5.2], [0, 1.2, -0.2], 54), K([0, 1.8, 4.6], [0, 1.2, -0.2], 52), { at: tSpin - 0.15, dur: 0.35, ease: 'snap' });
         return w; } },
@@ -499,7 +495,7 @@ const SHOTS = onWords(WORDS, [
     const { w, h, hs } = hall({ you: null, glow: 1 });
     const p = hs[0], t0 = 0.55;
     p.base.expr = 'surprised'; p.swaps([{ t: 0.05, marks: { stone: 0.5 }, expr: 'stunned' }, { t: 0.3, marks: { stone: 1 } }]);
-    const c1 = crumble({ target: p, t0, n: 90, size: 0.06, dustColor: '#6f6a62' }), c2 = crumble({ target: h.chairs[0], t0: t0 + 0.08, n: 90, size: 0.075, color: '#7d766c', dustColor: '#6f6a62' });
+    const c1 = crumble({ target: p, t0, n: 90, size: 0.06, dustColor: '#6f6a62' }), c2 = crumble({ target: h.plaques[0], t0: t0 + 0.08, n: 24, size: 0.03, color: '#8a6a2a', dustColor: '#6f6a62' });
     w.scene.add(c1, c2); w.onUpdate((t, ww) => { c1.userData.update(t, ww.camera); c2.userData.update(t, ww.camera); });
     hs[1].base.expr = 'sly';
     w.focus = hs[0];
@@ -507,20 +503,20 @@ const SHOTS = onWords(WORDS, [
     return w; } },
   { word: 358, beat: 362, name: 'the banker', build(s) {
     const { w, h, hs } = hall({ you: null });
-    hs[0].group.visible = false; h.chairs[0].visible = false;
-    const b = hs[1]; b.base.pose = 'sitRaise'; b.base.expr = 'sly';
+    hs[0].group.visible = false; h.plaques[0].visible = false;
+    const b = hs[1]; b.base.pose = 'restRaise'; b.base.expr = 'sly';
     b.talk(wordsIn(WORDS, s, 358, 364));
-    const cn = coin(); b.hold(cn, { hand: 'sitRaise', side: 'R', fists: false });
+    const cn = coin(); b.hold(cn, { hand: 'restRaise', side: 'R', fists: false });
     const base = cn.position.clone();
     w.onUpdate((t) => { const u = (t * 1.6) % 1; cn.position.set(base.x + (u - 0.5) * 0.1, base.y + 0.02 * Math.sin(u * Math.PI), base.z); cn.userData.disc.rotation.z = -t * 9; });
-    w.onUpdate((t) => { const k = ramp(t, 0.0, 0.4); b.group.position.set(1.28 - 0.08 * k, 0, SEATS[1].z); b.motion.lean = 0.07 * k; });
+    w.onUpdate((t) => { const k = ramp(t, 0.0, 0.4); b.group.position.set(1.25 - 0.06 * k, 0, SEATS[1].z); b.motion.lean = 0.07 * k; });
     w.focus = b;
     w.cameraFn = shotCam(frameShot([b], { size: 0.2, yaw: -0.7, height: 1.2, fov: 44, headAt: 0.46 }), frameShot([b], { size: 0.23, yaw: -0.62, height: 1.22, fov: 40, headAt: 0.45 }), { at: 0.15, dur: (s.to - s.from) - 0.2 });
     unblock(w, h.candles, b, s.to - s.from + 0.3);
     return w; } },
   { word: 365, beat: 367, name: 'six days left', build(s) {
     const { w, h, hs } = hall({ you: null, glow: 1 });
-    hs[0].group.visible = false; h.chairs[0].visible = false;
+    hs[0].group.visible = false; h.plaques[0].visible = false;
     hs.forEach((c, i) => { if (i) { c.base.expr = 'unimpressed'; c.eyeGlow = 1.3; } });
     const tg = at(366)(s);
     w.onUpdate((t) => h.throne.userData.setGlow(1 + 0.18 * ramp(t, tg, tg + 0.6) + 0.25 * Math.max(0, 1 - Math.abs(t - tg - 0.3) / 0.3)));

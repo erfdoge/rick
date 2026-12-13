@@ -526,6 +526,8 @@ function finishStone(ctx, SK, k) {
   if (!k) return;
   const W = ctx.canvas.width, H = ctx.canvas.height;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // keep the figure's own outline: blend modes paint into transparent pixels, so the alpha is restored at the end
+  const keep = document.createElement('canvas'); keep.width = W; keep.height = H; keep.getContext('2d').drawImage(ctx.canvas, 0, 0);
   ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = `rgba(128,128,128,${Math.min(1, k)})`; ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = `rgba(150,146,140,${0.55 * k})`; ctx.fillRect(0, 0, W, H);
   // grain and cracks
@@ -535,5 +537,6 @@ function finishStone(ctx, SK, k) {
     ctx.strokeStyle = `rgba(30,28,30,${(k - 0.5) * 1.6})`; ctx.lineWidth = 3 * W / 512;
     for (let c = 0; c < 7; c++) { let x = W * (0.2 + 0.6 * rnd()), y = H * (0.05 + 0.85 * rnd()); ctx.beginPath(); ctx.moveTo(x, y); for (let j = 0; j < 6; j++) { x += (rnd() - 0.5) * W * 0.12; y += rnd() * H * 0.05; ctx.lineTo(x, y); } ctx.stroke(); }
   }
+  ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(keep, 0, 0);
   ctx.restore();
 }

@@ -4,32 +4,24 @@ import { blendKeepAlpha, glow, merge, paintedTexture, place, rng } from 'cutout'
 import * as THREE from 'three';
 import { beam, box, candleStick, candle, cyl, dustMotes, glowMat, glowTex, GOLD, goblet, L, marbleTex, medallionTex, runnerTex, sh, stoneTex, SYMBOLS, velvetTex, woodTex, drawSymbol } from './common.js';
 
-export const TABLE = { x0: -1.0, x1: 1.0, z0: -1.0, z1: -13.5, top: 0.68 };
-/** Seat holder places, in day order: [x, z] where the figure stands (lowered to sit) and which side of the table. */
+export const TABLE = { x0: -1.0, x1: 1.0, z0: -1.0, z1: -13.5, top: 0.78 };
+/** Seat holder places, in day order: where each one stands at the table and which side. */
 export const SEATS = [
   { kind: 'flag', side: -1, z: -3.0 }, { kind: 'coin', side: 1, z: -4.4 }, { kind: 'pill', side: -1, z: -5.8 }, { kind: 'wheat', side: 1, z: -7.2 },
   { kind: 'flame', side: -1, z: -8.6 }, { kind: 'phone', side: 1, z: -10.0 }, { kind: 'tank', side: -1, z: -11.4 },
-].map((s) => ({ ...s, chair: [s.side * 1.5, s.z], holder: [s.side * 1.28, 0, s.z] }));   // the holder sits on the front of the seat (pose 'sit')
+].map((s) => ({ ...s, holder: [s.side * 1.25, 0, s.z] }));   // the holder stands at the table, hands on its top (pose 'rest'); no chairs
 export const THRONE = { x: 0, z: -15.6, dais: 0.45 };
 
-function chair(kind) {
-  const g = new THREE.Group(); g.name = `chair-${kind}`;
-  const gold = L(GOLD, { emissive: '#3a2608', emissiveIntensity: 0.25 }), vel = L('#ffffff', { map: velvetTex('#5e0f1d') });
-  // legs, seat, back panel in a gold frame, an arched crest with the medallion, finials
-  g.add(sh(new THREE.Mesh(merge([cyl(0.04, 0.035, 0.35, [-0.26, 0.175, -0.26], 10), cyl(0.04, 0.035, 0.35, [0.26, 0.175, -0.26], 10), cyl(0.04, 0.035, 0.35, [-0.26, 0.175, 0.26], 10), cyl(0.04, 0.035, 0.35, [0.26, 0.175, 0.26], 10)]), gold)));
-  g.add(sh(new THREE.Mesh(box(0.66, 0.1, 0.66, [0, 0.37, 0]), vel)));
-  g.add(sh(new THREE.Mesh(box(0.72, 1.75, 0.08, [0, 1.29, -0.33]), vel)));
-  g.add(sh(new THREE.Mesh(merge([box(0.08, 1.95, 0.12, [-0.4, 1.32, -0.33]), box(0.08, 1.95, 0.12, [0.4, 1.32, -0.33]), box(0.88, 0.08, 0.12, [0, 0.43, -0.33]), box(0.88, 0.08, 0.12, [0, 2.19, -0.33]),
-    place(new THREE.TorusGeometry(0.42, 0.045, 8, 28, Math.PI), [0, 2.19, -0.33]), place(new THREE.SphereGeometry(0.07, 12, 10), [-0.4, 2.35, -0.33]), place(new THREE.SphereGeometry(0.07, 12, 10), [0.4, 2.35, -0.33]),
-    place(new THREE.ConeGeometry(0.05, 0.16, 10), [-0.4, 2.47, -0.33]), place(new THREE.ConeGeometry(0.05, 0.16, 10), [0.4, 2.47, -0.33])]), gold)));
-  // the crest panel behind the medallion
-  const crest = new THREE.Mesh(new THREE.CircleGeometry(0.4, 32, 0, Math.PI).translate(0, 2.19, -0.37), vel); g.add(crest);
-  const medal = new THREE.Mesh(new THREE.CircleGeometry(0.27, 40), new THREE.MeshLambertMaterial({ map: medallionTex(kind), emissive: '#ffd27a', emissiveIntensity: 0, emissiveMap: medallionTex(kind) }));
-  medal.position.set(0, 2.29, -0.28); g.add(medal);
-  const flare = new THREE.Sprite(blendKeepAlpha(new THREE.SpriteMaterial({ map: glowTex(), color: '#ffcf6a', opacity: 0 }), true)); flare.scale.setScalar(1.4); flare.position.set(0, 2.29, -0.2); g.add(flare);
+/** A seat holder's emblem: a gold medallion with the seat's symbol on a small stand, set on the table (no chairs). */
+function plaque(kind) {
+  const g = new THREE.Group(); g.name = `plaque-${kind}`;
+  const gold = L(GOLD, { emissive: '#3a2608', emissiveIntensity: 0.25 });
+  g.add(sh(new THREE.Mesh(merge([cyl(0.07, 0.08, 0.02, [0, 0.01, 0], 20), cyl(0.012, 0.016, 0.1, [0, 0.07, 0], 10), place(new THREE.TorusGeometry(0.115, 0.012, 8, 32), [0, 0.24, 0])]), gold)));
+  const medal = new THREE.Mesh(new THREE.CircleGeometry(0.11, 40), new THREE.MeshLambertMaterial({ map: medallionTex(kind), emissive: '#ffd27a', emissiveIntensity: 0, emissiveMap: medallionTex(kind), side: THREE.DoubleSide }));
+  medal.position.set(0, 0.24, 0.002); g.add(medal);
+  const flare = new THREE.Sprite(blendKeepAlpha(new THREE.SpriteMaterial({ map: glowTex(), color: '#ffcf6a', opacity: 0 }), true)); flare.scale.setScalar(0.5); flare.position.set(0, 0.24, 0.06); g.add(flare);
   /** Flash the medallion (0..1): it lights up gold and flares. */
-  g.userData.flash = (k) => { medal.material.emissiveIntensity = 1.4 * k; flare.material.opacity = 0.9 * k; flare.scale.setScalar(1.0 + 0.8 * k); };
-  g.userData.medal = medal;
+  g.userData.flash = (k) => { medal.material.emissiveIntensity = 1.4 * k; flare.material.opacity = 0.9 * k; flare.scale.setScalar(0.4 + 0.4 * k); };
   return g;
 }
 
@@ -89,7 +81,7 @@ function banner(kind) {
 /**
  * Build the Hall into a world. Options: throneGlow (the Eighth Chair's level, 1 at the start of the series), lights
  * (0..1 overall, or per-pool overrides later through hall.pools), map (a world map on the table: a texture).
- * Returns { sun, chairs[7], throne, pools[], seats: SEATS, table, map }.
+ * Returns { sun, plaques[7] (each with userData.flash), throne, pools[], seats: SEATS, map, candles }.
  */
 export function buildHall(world, { throneGlow = 1, map = null, motes = true } = {}) {
   const s = world.scene; world.grade = 'hall';
@@ -152,8 +144,9 @@ export function buildHall(world, { throneGlow = 1, map = null, motes = true } = 
   for (let k = 0; k < 9; k++) { const pz = -2 - R() * 10, px = (R() - 0.5) * 1.2; const p = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.27).rotateX(-Math.PI / 2).rotateY(R() * 2 - 1).translate(px, T.top + 0.004 + k * 0.0004, pz), L('#ffffff', { map: papers })); s.add(p); }
   let mapMesh = null;
   if (map) { mapMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75).rotateX(-Math.PI / 2).translate(0, T.top + 0.008, -5.0), L('#ffffff', { map })); s.add(mapMesh); }
-  // chairs and the throne
-  const chairs = SEATS.map(({ kind, side, z }) => { const c = chair(kind); c.position.set(side * 1.5, 0, z); c.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2; s.add(c); return c; });
+  // the throne
+  // each holder's emblem on the table at his place, facing down the table toward the foot (no chairs anywhere)
+  const plaques = SEATS.map(({ kind, side, z }) => { const c = plaque(kind); c.position.set(side * 0.8, T.top, z - 0.45); c.rotation.y = side * 0.35; s.add(c); return c; });
   const th = throne(throneGlow); th.position.set(THRONE.x, THRONE.dais, THRONE.z); s.add(th);
   // light: a dim cool fill, a warm key from above the table that casts the shadows (world.sun for the cards), pools over
   // the table, a beam under each
@@ -170,5 +163,5 @@ export function buildHall(world, { throneGlow = 1, map = null, motes = true } = 
   if (motes) s.add(dustMotes([-3, 3, 0.8, 7, -15, 1], 320, 5));
   world.onUpdate((t, w) => { for (const o of animated) o.userData.update(t, w.camera); });
   const animated = []; s.traverse((o) => { if (typeof o.userData.update === 'function') animated.push(o); });
-  return { sun, chairs, throne: th, pools, seats: SEATS, map: mapMesh, candles };
+  return { sun, plaques, throne: th, pools, seats: SEATS, map: mapMesh, candles };
 }

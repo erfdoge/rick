@@ -61,10 +61,8 @@ turn to face the lens; the head is 38 % of the card (head centre 1.35 m up). Giv
   `'vest'`, `'hivis'`, `'collar'`, `'tie'`, `'buttons'`, `'belt'`.
 - **poses** (`POSES`): `stand`, `point` (to screen right), `pointL` (to screen left), `raise`, `shrug`, `stunned`, `hold`,
   `lift`, `push`, `pushL`, `cheer`, `hips`, `run`, `runL`, `walk`, `thumb`, `wave`, `lean`, `peek`; seated at a table:
-  `sit`, `sitPoint`, `sitRaise`: the figure drops `SIT_DROP` (0.205 m) so its hips rest on a seat 0.42 m up with
-  forearms on a 0.68 m tabletop. Stand the card on the front of the seat and set `card.seatFacing = [x, z]` (the way the
-  chair faces): seen from the side, its legs are drawn along the seat toward what it faces (thighs level, shins down),
-  so nobody stands through a chair. Chairs and tables must be at those heights (seat 0.42, table 0.68).
+  standing at a table: `rest`, `restPoint`, `restRaise` (hands on a tabletop about 0.78 m up). Do not seat anyone:
+  `sit*` poses exist but the user ruled out chairs and sitting in these videos (they never read right from every angle).
   Point toward the thing being pointed at: if it is on the left of the frame, use `pointL`.
 - **faces** (`EXPRESSIONS`): `neutral`, `happy`, `shout`, `surprised`, `smug`, `angry`, `stunned`, `blink`, `grin`,
   `smile`, `worried`, `laugh` (tears), `unimpressed`, `nervous` (sweat), `sad`, `cry`, `sly`, `determined`.

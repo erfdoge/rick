@@ -81,6 +81,10 @@ Object.assign(ARMS, {
   sitRaise: { L: [[CX - 74, BODY_TOP + 78], [CX - 128, BODY_TOP + 150], [CX - 58, BODY_TOP + 110]], R: [[CX + 74, BODY_TOP + 78], [CX + 170, BODY_TOP + 120], [CX + 150, BODY_TOP + 30]], legs: 'sit' },
 });
 ARMS.pushL = { L: ARMS.push.R.map(mirror), R: ARMS.push.L.map(mirror) };
+// standing at a table, hands resting on its top (about 0.79 m up); restPoint / restRaise for talking
+ARMS.rest = { L: [[CX - 74, BODY_TOP + 78], [CX - 132, BODY_TOP + 168], [CX - 56, BODY_TOP + 176]] };
+ARMS.restPoint = { L: ARMS.rest.L, R: ARMS.point.R, finger: true };
+ARMS.restRaise = { L: ARMS.rest.L, R: [[CX + 74, BODY_TOP + 78], [CX + 170, BODY_TOP + 120], [CX + 150, BODY_TOP + 30]] };
 ARMS.pointL = { L: ARMS.point.R.map(mirror), R: ARMS.point.L.map(mirror), finger: 'L' };   // pointing to screen left
 ARMS.runL = { L: ARMS.run.R.map(mirror), R: ARMS.run.L.map(mirror), legs: 'runL' };
 export const POSES = Object.keys(ARMS);
