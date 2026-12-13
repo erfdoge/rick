@@ -263,7 +263,8 @@ export function timeNarration(V, files = [], { quiet = false } = {}) {
   const t0 = Date.now();
   const heard = recognise(samples);
   log(`heard ${heard.length} words in ${dur.toFixed(2)} s of narration (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-  const scriptFile = path.join(V, 'script.txt');
+  // spoken.txt (only the words meant to be heard, in order) wins over script.txt when a script mixes in directions
+  const scriptFile = [path.join(V, 'spoken.txt'), path.join(V, 'script.txt')].find((f) => fs.existsSync(f)) || path.join(V, 'script.txt');
   let words, diffs = [];
   if (fs.existsSync(scriptFile)) ({ words, diffs } = reconcile(fs.readFileSync(scriptFile, 'utf8'), heard));
   else words = heard.map((x) => ({ w: x.w, keys: keysOf(x.w), asr: x }));
@@ -285,7 +286,7 @@ export function timeNarration(V, files = [], { quiet = false } = {}) {
   const report = { narration: path.basename(vo), duration: +dur.toFixed(3), words: list.length, heard: heard.map((x) => x.w).join(' '), differences: diffs, generatedPronunciations: generated, unknownWords: unknown, recogniserFallbacks: fallbacks };
   fs.writeFileSync(path.join(V, 'narration.json'), JSON.stringify(report, null, 2) + '\n');
   log(`${list.length} words, ${list[0]?.start.toFixed(2)}–${list[list.length - 1]?.end.toFixed(2)} s -> words.json, words.js (narration.json has the details)`);
-  if (diffs.length) log(`narration vs script.txt (${diffs.length}):\n  ${diffs.join('\n  ')}`);
+  if (diffs.length) log(`narration vs ${path.basename(scriptFile)} (${diffs.length}):\n  ${diffs.join('\n  ')}`);
   if (unknown.length) log(`timed from the recogniser (not in the aligner's dictionary): ${unknown.join(', ')}`);
   if (fallbacks) log(`${fallbacks} words fell back to the recogniser's timing`);
   log(list.map((x) => `${x.i}:${x.w}@${x.start.toFixed(2)}`).join(' '));

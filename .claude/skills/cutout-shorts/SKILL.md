@@ -31,7 +31,8 @@ the render-time estimate it prints. Needs Node.js 20 or later.
    usually sit under `~/.claude/uploads/`). Several files are joined in the order given: ask for the order only when
    the names don't make it obvious.
 2. Pick a short slug from the topic (`why-nasa-floods-every-shuttle`). Save the script **exactly as given** to
-   `videos/<slug>/script.txt`.
+   `videos/<slug>/script.txt`. When it mixes directions with the spoken lines (SHOWN:, ON SCREEN TEXT:, speaker names),
+   also save just the spoken lines, in order, to `videos/<slug>/spoken.txt`: the timing tool prefers it.
 3. Time the narration (copies the audio in, hears it, aligns every word):
    ```bash
    node tools/narration.mjs videos/<slug> <narration files in order...>
