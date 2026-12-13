@@ -61,7 +61,10 @@ turn to face the lens; the head is 38 % of the card (head centre 1.35 m up). Giv
   `'vest'`, `'hivis'`, `'collar'`, `'tie'`, `'buttons'`, `'belt'`.
 - **poses** (`POSES`): `stand`, `point` (to screen right), `pointL` (to screen left), `raise`, `shrug`, `stunned`, `hold`,
   `lift`, `push`, `pushL`, `cheer`, `hips`, `run`, `runL`, `walk`, `thumb`, `wave`, `lean`, `peek`; seated at a table:
-  `sit`, `sitPoint`, `sitRaise` (the card stands where the chair seat is; put the chair just behind it).
+  `sit`, `sitPoint`, `sitRaise`: the figure drops `SIT_DROP` (0.205 m) so its hips rest on a seat 0.42 m up with
+  forearms on a 0.68 m tabletop. Stand the card on the front of the seat and set `card.seatFacing = [x, z]` (the way the
+  chair faces): seen from the side, its legs are drawn along the seat toward what it faces (thighs level, shins down),
+  so nobody stands through a chair. Chairs and tables must be at those heights (seat 0.42, table 0.68).
   Point toward the thing being pointed at: if it is on the left of the frame, use `pointL`.
 - **faces** (`EXPRESSIONS`): `neutral`, `happy`, `shout`, `surprised`, `smug`, `angry`, `stunned`, `blink`, `grin`,
   `smile`, `worried`, `laugh` (tears), `unimpressed`, `nervous` (sweat), `sad`, `cry`, `sly`, `determined`.
@@ -110,6 +113,9 @@ turn to face the lens; the head is 38 % of the card (head centre 1.35 m up). Giv
   Repeats as `InstancedMesh`. Colours from `PALETTE` (`ink`, `head`, `hatYellow`, `hatRed`, `outfitTeal`, `outfitPurple`,
   `outfitOrange`, `tieRed`, `truckRed`, `sea`, `sand`, `concrete`, `sky…`, and more in `kit/palette.js`).
 - Textures: `paintedTexture(key, w, h, (ctx, w, h) => draw)` (canvas-painted, cached by key), `rng(seed)`.
+- Real maps: `node tools/worldmap.mjs <rivers.geojson> <out.js>` writes the real world (Natural Earth: countries with a
+  5-colour fill index, borders, land, rivers, graticule, globe outline) as SVG path strings for `new Path2D(d)`; the
+  Emperor series uses it in `series/emperor/maps.js`. Never invent countries or borders: maps show the real ones.
 - Models: `const M = await loadModel('/models/<file>.glb', { height, turn, centre })` once at the top of `scene.js`;
   `M()` gives a fresh copy standing on y = 0 that takes the kit's light; `copy.userData.toWorld([x, y, z])` maps the
   model's own coordinates to metres. Models load from `videos/<slug>/models/` first, then the shared `models/`.

@@ -487,7 +487,7 @@ function drawBackHead(ctx, SK, cfg) {
 export function drawFigure(ctx, SK, cfg, pose = 'stand', expr = 'neutral', marks = {}) {
   const { CX, CY, R, ARMS, LEGS, EXPRESSIONS, headPath, mirror } = SK;
   const e = EXPRESSIONS[expr] || EXPRESSIONS.neutral, turn = marks.back ? 0 : (marks.turn ?? cfg.turn ?? 0.3);
-  const arm = ARMS[pose] || ARMS.stand, legs = LEGS[arm.legs || 'stand'];
+  const arm = ARMS[pose] || ARMS.stand, legs = LEGS[(arm.legs === 'sit' && marks.legs) || arm.legs || 'stand'];
   const stone = marks.stone;
   hairBack(ctx, SK, cfg);
   for (const s of [-1, 1]) drawLeg(ctx, SK, cfg, legs(s));

@@ -139,7 +139,7 @@ export const ANGLES = { eye: null, low: 'low', high: 38, top: 60 };
 export function frameShot(targets, { size = 'medium', yaw = 0, height, headAt, x = 0.5, fov = FOV.default, aspect = 1080 / 1920, angle = 'eye' } = {}) {
   const list = Array.isArray(targets) ? targets : [targets];
   const pts = list.map((t) => (Array.isArray(t) ? new THREE.Vector3(...t) : t.group.position.clone()));
-  const heads = list.filter((t) => !Array.isArray(t)).map((t) => t.group.position);      // only cards must fit
+  const heads = list.filter((t) => !Array.isArray(t)).map((t) => t.group.position.clone().setY(t.group.position.y - (t.seatDrop || 0)));      // only cards must fit (seated ones sit lower)
   const c = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
   const frac = typeof size === 'number' ? size : SHOT_SIZE[size] ?? SHOT_SIZE.medium;
   if (headAt === undefined) headAt = angle === 'low' ? 0.38 : Math.min(0.44, 0.62 - frac * 0.6);   // low angles: less empty sky      // fix round 4: lower heads, fuller frames

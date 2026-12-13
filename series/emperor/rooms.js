@@ -181,7 +181,8 @@ export function buildSquare(world) {
   const bulbs = []; for (const [z, sag] of [[-3, 0.8], [2, 0.9]]) for (let k = 0; k <= 22; k++) { const x = -15 + k * (30 / 22), y = 7 - sag * (1 - ((x / 15) ** 2)); bulbs.push(place(new THREE.SphereGeometry(0.07, 8, 6), [x, y, z])); }
   s.add(new THREE.Mesh(merge(bulbs), glowMat('#ffd78a', 0.8, 2.0)));
   // the glowing river map that spreads across the cobbles at the decree (scale 0 → 1)
-  const glowMap = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), glow(new THREE.MeshBasicMaterial({ map: null, color: new THREE.Color(1, 1, 1), transparent: true, opacity: 0.95 }), 0.5));
+  const glowMap = new THREE.Mesh(new THREE.PlaneGeometry(2, 1).rotateX(-Math.PI / 2),   // the river map's 2:1 globe; transparent outside it
+ glow(new THREE.MeshBasicMaterial({ map: null, color: new THREE.Color(1, 1, 1), transparent: true, opacity: 0.95 }), 0.5));
   glowMap.position.y = 0.012; glowMap.visible = false; s.add(glowMap);
   return { sun, stage, screens: { meshes: screens, setOn: (k) => screens.forEach((m) => { m.material.color.setScalar(1.05 * k); }) }, podiumAt: [0, 1.1, -8.3], glowMap };
 }

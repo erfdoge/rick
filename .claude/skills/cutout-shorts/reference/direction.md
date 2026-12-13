@@ -98,10 +98,12 @@ flag may stand only when intended, noted in the storyboard. A problem over a few
 
 ## Physical sense (every shot)
 - People stand ON something: floor, step, platform top; seated people sit on a seat at chair height with the chair
-  behind them, and nobody sits in mid-air or stands inside furniture.
+  behind them (`seatFacing` set so side views bend the legs along the seat), and nobody sits in mid-air or stands
+  inside furniture. Check every seated person from the side as well as the front.
 - Props sit in hands at hand height: a sheet or map hangs from the hands below the chin, never over a face; a cup at the
   chest; a lectern stops at the chest (about 0.8 m tall for these figures).
 - Movement is possible: a walk covers at most about 1.4 m/s; a person who must arrive by a word starts near enough.
 - Facing matches action: people look at what they react to; walking away from the lens shows a back view.
+- Real things look real: maps use the real coastlines and borders, flags and landmarks are not invented.
 - Light matches the place: paper and faces readable in night scenes (a little emissive on paper), no white glare off
   water from above (low specular), dust soft and see-through, never solid balls.

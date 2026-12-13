@@ -14,6 +14,9 @@ const OUTLINE = 0.023 * HEAD_D;                                     // ≈ 9 px,
 const LIMB = 0.016 * HEAD_D;                                        // ≈ 6 px
 const BODY_TOP = CY + R * 0.78, BODY_H = 0.72 * HEAD_D, BODY_BOT = BODY_TOP + BODY_H;
 const FOOT_Y = 1008;
+/** Seated poses (sit*) lower the whole figure by this much so the hips rest on a seat 0.42 m up (legs drawn to reach the floor). */
+export const SIT_DROP = 0.205;
+const SIT_PX = Math.round((SIT_DROP / CARD_M) * CARD_H);
 const INK = PALETTE.ink;
 
 // ---------------------------------------------------------------- shapes
@@ -73,9 +76,9 @@ Object.assign(ARMS, {
 const mirror = (p) => [CARD_W - p[0], p[1]];
 // seated at a table: forearms resting on the tabletop in front (hands at ~0.85 m), legs bent; sitPoint / sitRaise for talking
 Object.assign(ARMS, {
-  sit: { L: [[CX - 74, BODY_TOP + 78], [CX - 132, BODY_TOP + 168], [CX - 56, BODY_TOP + 176]], legs: 'sit' },
-  sitPoint: { L: [[CX - 74, BODY_TOP + 78], [CX - 132, BODY_TOP + 168], [CX - 56, BODY_TOP + 176]], R: [[CX + 74, BODY_TOP + 80], [CX + 160, BODY_TOP + 118], [CX + 236, BODY_TOP + 66]], finger: true, legs: 'sit' },
-  sitRaise: { L: [[CX - 74, BODY_TOP + 78], [CX - 132, BODY_TOP + 168], [CX - 56, BODY_TOP + 176]], R: [[CX + 74, BODY_TOP + 78], [CX + 170, BODY_TOP + 120], [CX + 150, BODY_TOP + 30]], legs: 'sit' },
+  sit: { L: [[CX - 74, BODY_TOP + 78], [CX - 128, BODY_TOP + 150], [CX - 58, BODY_TOP + 110]], legs: 'sit' },
+  sitPoint: { L: [[CX - 74, BODY_TOP + 78], [CX - 128, BODY_TOP + 150], [CX - 58, BODY_TOP + 110]], R: [[CX + 74, BODY_TOP + 80], [CX + 160, BODY_TOP + 118], [CX + 236, BODY_TOP + 66]], finger: true, legs: 'sit' },
+  sitRaise: { L: [[CX - 74, BODY_TOP + 78], [CX - 128, BODY_TOP + 150], [CX - 58, BODY_TOP + 110]], R: [[CX + 74, BODY_TOP + 78], [CX + 170, BODY_TOP + 120], [CX + 150, BODY_TOP + 30]], legs: 'sit' },
 });
 ARMS.pushL = { L: ARMS.push.R.map(mirror), R: ARMS.push.L.map(mirror) };
 ARMS.pointL = { L: ARMS.point.R.map(mirror), R: ARMS.point.L.map(mirror), finger: 'L' };   // pointing to screen left
@@ -96,7 +99,10 @@ const LEGS = {
   cross: (s) => (s < 0 ? [[CX - 42, BODY_BOT - 14], [CX - 20, (BODY_BOT + FOOT_Y) / 2], [CX + 40, FOOT_Y - 10], 1] : [[CX + 42, BODY_BOT - 14], [CX + 60, (BODY_BOT + FOOT_Y) / 2], [CX + 56, FOOT_Y - 10], 1]),
   knees: (s) => [[CX + s * 42, BODY_BOT - 14], [CX + s * 110, (BODY_BOT + FOOT_Y) / 2 + 30], [CX + s * 60, FOOT_Y - 10], s],
   // seated, seen from the front: thighs come toward the lens (short), knees just below the hips, shins straight down
-  sit: (s) => [[CX + s * 46, BODY_BOT - 20], [CX + s * 66, BODY_BOT + 40], [CX + s * 64, FOOT_Y - 10], s],
+  sit: (s) => [[CX + s * 46, BODY_BOT - 20], [CX + s * 72, BODY_BOT + 26], [CX + s * 68, FOOT_Y - 10 - SIT_PX], s],
+  // seated, seen from the side: thighs along the seat toward screen right (sitR) or left (sitL), knees bent, shins down
+  sitR: (s) => (s < 0 ? [[CX - 24, BODY_BOT - 24], [CX + 150, BODY_BOT - 10], [CX + 160, FOOT_Y - 10 - SIT_PX], 1] : [[CX + 30, BODY_BOT - 24], [CX + 182, BODY_BOT - 2], [CX + 194, FOOT_Y - 12 - SIT_PX], 1]),
+  sitL: (s) => (s > 0 ? [[CX + 24, BODY_BOT - 24], [CX - 150, BODY_BOT - 10], [CX - 160, FOOT_Y - 10 - SIT_PX], -1] : [[CX - 30, BODY_BOT - 24], [CX - 182, BODY_BOT - 2], [CX - 194, FOOT_Y - 12 - SIT_PX], -1]),
 };
 LEGS.runL = (s) => { const [h, k, f, d] = LEGS.run(-s); return [mirror(h), mirror(k), mirror(f), -d]; };
 
@@ -325,7 +331,7 @@ export function drawCard(ctx, cfg, pose = 'stand', expr = 'neutral', marks = {})
   ctx.clearRect(0, 0, CARD_W, CARD_H);
   const e = EXPRESSIONS[expr] || EXPRESSIONS.neutral, turn = marks.turn ?? cfg.turn ?? 0.4;
   // legs with hook feet
-  const legs = LEGS[(ARMS[pose] || ARMS.stand).legs || 'stand'];
+  const legs = LEGS[((ARMS[pose] || ARMS.stand).legs === 'sit' && marks.legs) || (ARMS[pose] || ARMS.stand).legs || 'stand'];
   for (const s of [-1, 1]) {
     const [hip, knee, foot, d] = legs(s);
     hose(ctx, hip, knee, foot);
@@ -436,7 +442,7 @@ export const FIG_TOP = 200;
 export const cardSize = (cfg) => [CARD_M / 2, cfg.style === 'detailed' ? CARD_M * (CARD_H + FIG_TOP) / CARD_H : CARD_M];
 export function cardTextures(cfg, pose, expr, marks = {}) {
   const detailed = cfg.style === 'detailed', k = detailed ? FIG_SCALE : 1;
-  const key = `${cfg.id}|${cfg.style || 'cutout'}|${pose}|${expr}|${marks.soot ? 1 : 0}${marks.singed ? 1 : 0}${marks.back ? 'b' : ''}${marks.stone ? `s${marks.stone}` : ''}|${marks.turn ?? cfg.turn ?? 0.4}`;
+  const key = `${cfg.id}|${cfg.style || 'cutout'}|${pose}|${expr}|${marks.soot ? 1 : 0}${marks.singed ? 1 : 0}${marks.back ? 'b' : ''}${marks.stone ? `s${marks.stone}` : ''}|${marks.turn ?? cfg.turn ?? 0.4}${marks.legs ? `|${marks.legs}` : ''}`;
   if (texCache.has(key)) return texCache.get(key);
   const top = detailed ? FIG_TOP : 0, w = Math.round(CARD_W * k), h = Math.round((CARD_H + top) * k);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -609,12 +615,13 @@ export class Card {
       const ph = this.motion.phase, period = 2.6 + (ph % 1) * 1.8, u = (t + ph * 2.3) % period;
       if (u >= 0 && u < 0.12) face = exprVariant(expr, 'blink');
     }
+    if (this.seatSide && pose && pose.startsWith('sit')) { if (this._mk?.src !== marks || this._mk.side !== this.seatSide) this._mk = { src: marks, side: this.seatSide, val: { ...marks, legs: this.seatSide, ...(marks.turn === undefined && this.seatSide !== 'sit' ? { turn: this.seatSide === 'sitR' ? 0.35 : -0.35 } : {}) } }; marks = this._mk.val; }
     this.set(pose, face, marks);
     const m = this.motion, ph = m.phase;
     this.pivot.rotation.z = m.lean + m.rock * Math.sin((t * m.rockHz + ph) * Math.PI * 2);
     let y = m.bob * (0.5 + 0.5 * Math.sin((t * m.bobHz + ph) * Math.PI * 2));
     if (m.hop) { const u = ((t - m.hop.t0) % m.hop.every) / m.hop.dur; if (t >= m.hop.t0 && u >= 0 && u <= 1) y += m.hop.h * 4 * u * (1 - u); }
-    this.pivot.position.y = y;
+    this.pivot.position.y = y - (pose && pose.startsWith('sit') ? SIT_DROP : 0);
     // squash and stretch for 0.24 s after a swap: squash, stretch past, settle (volume kept)
     let sy = 1;
     if (this.pop && ts > 0 && t - ts < 0.24) { const u = (t - ts) / 0.24; sy = 1 - this.pop * Math.sin(u * 2 * Math.PI) * (1 - u) ** 1.5; }
@@ -630,6 +637,12 @@ export class Card {
     const hy = p.y + CARD_M * 0.77, el = Math.atan2(_v.y - hy, Math.hypot(_v.x - p.x, _v.z - p.z));
     const tilt = Math.max(0, el - 0.25);
     this.group.rotation.set(-tilt, Math.atan2(_v.x - p.x, _v.z - p.z), 0, 'YXZ');     // lean back: the face turns up to the lens
+    // a seated card (seatFacing: the [x, z] way its chair faces) seen from the side draws its legs along the seat
+    if (this.seatFacing) {
+      const vx = _v.x - p.x, vz = _v.z - p.z, n = Math.hypot(vx, vz) || 1, r = (this.seatFacing[0] * vz - this.seatFacing[1] * vx) / n;
+      const side = r > 0.42 ? 'sitR' : r < -0.42 ? 'sitL' : 'sit';
+      if (side !== this.seatSide) { this.seatSide = side; if (this.pose?.startsWith('sit')) { const src = this._mk?.src ?? this.marks; this._mk = { src, side, val: { ...src, legs: side, ...(src.turn === undefined && side !== 'sit' ? { turn: side === 'sitR' ? 0.35 : -0.35 } : {}) } }; this.set(this.pose, this.expr, this._mk.val); } }
+    }
   }
   /**
    * Fix round 4: paper people read white from any side. A card turned away from the sun (seen through a windshield,
@@ -648,6 +661,8 @@ export class Card {
     const base = grade === 'interior' ? 0.6 : 0.35;
     this.mat.emissive.setScalar(Math.min(0.85, base + 0.9 * Math.max(0, 0.42 - lit) + (grade === 'night' ? 0.2 : 0)));
   }
+  /** How far the figure sits below standing height in its starting pose (framing uses it). */
+  get seatDrop() { return this.base?.pose?.startsWith('sit') ? SIT_DROP : 0; }
   headCenter(v = new THREE.Vector3()) { return v.copy(this.group.position).add(new THREE.Vector3(0, CARD_M * (1 - CY / CARD_H) + this.pivot.position.y, 0)); }
   headRadius() { return CARD_M * (R / CARD_H); }
 }

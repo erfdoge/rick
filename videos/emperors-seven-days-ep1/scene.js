@@ -41,13 +41,13 @@ const hallSeat = (i) => SEATS[i].holder;
 function hall({ you = 'back', crowned = true, lights = 1, glow = 1, holders = true, map = null, eyes = 1 } = {}) {
   const w = new World(); const h = buildHall(w, { throneGlow: glow, map });
   h.pools.forEach((p) => p.set(lights));
-  const hs = holders ? SEATS.map((s, i) => { const c = card(w, SEAT_HOLDERS[i], s.holder, { pose: 'sit', expr: i % 2 ? 'sly' : 'smug' }); c.behind = true; c.eyeGlow = eyes; return c; }) : [];
+  const hs = holders ? SEATS.map((s, i) => { const c = card(w, SEAT_HOLDERS[i], s.holder, { pose: 'sit', expr: i % 2 ? 'sly' : 'smug' }); c.seatFacing = [-s.side, 0]; c.behind = true; c.eyeGlow = eyes; return c; }) : [];
   const me = you ? card(w, crowned ? YOU_CROWNED : YOU, [0, 0, 0.6], { marks: { back: you === 'back' }, expr: 'determined' }) : null;
   return { w, h, hs, me };
 }
 function valley(opts = {}) { const w = new World(); const V = buildValley(w, opts); return { w, V }; }
 /** A held map sheet (the political map), origin at its bottom edge so hold() puts it in the hands. */
-function mapSheet(tex = worldMapTex(), wd = 0.56, ht = 0.38) {
+function mapSheet(tex = worldMapTex(), wd = 0.64, ht = 0.32) {
   const g = new THREE.Group();
   const front = new THREE.Mesh(new THREE.PlaneGeometry(wd, ht).translate(0, -ht / 2 + 0.05, 0), L('#ffffff', { map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.75 }));
   const back = new THREE.Mesh(new THREE.PlaneGeometry(wd, ht).translate(0, -ht / 2 + 0.05, 0).rotateY(Math.PI), L('#dccca4', { emissive: '#5a4a30', emissiveIntensity: 0.5 }));
@@ -57,7 +57,7 @@ function mapSheet(tex = worldMapTex(), wd = 0.56, ht = 0.38) {
 function coin() { const g = new THREE.Group(); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.008, 28).rotateX(Math.PI / 2), new THREE.MeshPhongMaterial({ color: '#f2c230', emissive: '#6a4a08', emissiveIntensity: 0.6, shininess: 90, specular: '#fff4c0' })); g.add(m); g.userData.disc = m; return g; }
 const crowdLooks = townsfolk(18);
 /** A council chair on the platform (seat at sitting height above the platform top, back behind the sitter). */
-function benchChair(x, top = 0.45) { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.5).translate(0, 0.46, 0), L('#2f7f6f'))); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.07).translate(0, 0.86, -0.24), L('#2f7f6f'))); for (const sx of [-0.27, 0.27]) for (const sz of [-0.2, 0.2]) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.05).translate(sx, 0.22, sz), L('#1f4f45'))); g.position.set(x, top, -0.3); g.traverse((o) => { o.castShadow = o.receiveShadow = true; }); return g; }
+function benchChair(x, top = 0.45) { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.5).translate(0, 0.37, 0), L('#2f7f6f'))); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.8, 0.07).translate(0, 0.81, -0.24), L('#2f7f6f'))); for (const sx of [-0.27, 0.27]) for (const sz of [-0.2, 0.2]) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.05).translate(sx, 0.17, sz), L('#1f4f45'))); g.position.set(x, top, -0.3); g.traverse((o) => { o.castShadow = o.receiveShadow = true; }); return g; }
 
 // ---------------------------------------------------------------- shots
 const SHOTS = onWords(WORDS, [
@@ -102,7 +102,7 @@ const SHOTS = onWords(WORDS, [
     const c = hs[i], sd = SEATS[i], side = sd.side;
     c.base.expr = ['grin', 'sly', 'smug', 'grin', 'sly', 'smug', 'angry'][i];
     // he leans in toward the light: forward over the table edge a little
-    w.onUpdate((t) => { const k = ramp(t, 0.05, 0.35); c.group.position.set(side * (1.4 - 0.12 * k), 0, sd.z); c.motion.lean = -side * 0.08 * k; h.chairs[i].userData.flash(Math.max(0, 1 - Math.abs(t - 0.25) / 0.6)); });
+    w.onUpdate((t) => { const k = ramp(t, 0.05, 0.35); c.group.position.set(side * (1.28 - 0.08 * k), 0, sd.z); c.motion.lean = -side * 0.08 * k; h.chairs[i].userData.flash(Math.max(0, 1 - Math.abs(t - 0.25) / 0.6)); });
     w.focus = c;
     const yaw = -side * 0.75, hat = SEAT_HOLDERS[i].hat === 'tophat', hgt = i % 2 === 0 ? 1.1 : 1.55;
     const A = frameShot([c], { size: hat ? 0.22 : 0.26, yaw: yaw + side * 0.12, height: hgt, fov: 46, headAt: hat ? 0.47 : 0.42 });
@@ -339,8 +339,8 @@ const SHOTS = onWords(WORDS, [
         const ch = card(w, CHILD, [0.45, 0, -0.75], { pose: 'hold', expr: 'determined', marks: { turn: -0.5 } }); ch.group.scale.setScalar(0.68);
         // the map between your hands and hers; on "do" it tears in two, the halves pulled apart
         const tex = worldMapTex(), tear = at(240)(s);
-        const halves = [0, 1].map((k) => { const tx = tex.clone(); tx.repeat.set(0.5, 1); tx.offset.set(k * 0.5, 0); tx.needsUpdate = true; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.38), L('#ffffff', { map: tx, emissive: '#ffffff', emissiveMap: tx, emissiveIntensity: 0.75, side: THREE.DoubleSide })); m.castShadow = true; w.scene.add(m); return m; });
-        w.onUpdate((t) => { const k = ramp(t, tear, tear + 0.45); halves.forEach((m, i) => { const sd = i ? 1 : -1; m.position.set(0.03 + sd * (0.14 + 0.2 * k), 0.68 - (i ? 0.06 : 0) * k, -0.4); m.rotation.set(0, sd * 0.35 * k, sd * 0.22 * k); }); });
+        const halves = [0, 1].map((k) => { const tx = tex.clone(); tx.repeat.set(0.5, 1); tx.offset.set(k * 0.5, 0); tx.needsUpdate = true; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.32), L('#ffffff', { map: tx, emissive: '#ffffff', emissiveMap: tx, emissiveIntensity: 0.75, side: THREE.DoubleSide })); m.castShadow = true; w.scene.add(m); return m; });
+        w.onUpdate((t) => { const k = ramp(t, tear, tear + 0.45); halves.forEach((m, i) => { const sd = i ? 1 : -1; m.position.set(0.03 + sd * (0.16 + 0.2 * k), 0.68 - (i ? 0.06 : 0) * k, -0.4); m.rotation.set(0, sd * 0.35 * k, sd * 0.22 * k); }); });
         // underneath: the glowing map of rivers spreading across the cobbles
         S.glowMap.material.map = riverMapTex(); S.glowMap.material.needsUpdate = true;
         w.onUpdate((t) => { const k = ramp(t, tear + 0.1, tear + 1.6); S.glowMap.visible = k > 0.01; S.glowMap.scale.set(0.3 + 9 * k, 1, 0.3 + 9 * k); S.glowMap.position.set(0, 0.012, -0.7); });
@@ -513,7 +513,7 @@ const SHOTS = onWords(WORDS, [
     const cn = coin(); b.hold(cn, { hand: 'sitRaise', side: 'R', fists: false });
     const base = cn.position.clone();
     w.onUpdate((t) => { const u = (t * 1.6) % 1; cn.position.set(base.x + (u - 0.5) * 0.1, base.y + 0.02 * Math.sin(u * Math.PI), base.z); cn.userData.disc.rotation.z = -t * 9; });
-    w.onUpdate((t) => { const k = ramp(t, 0.0, 0.4); b.group.position.set(1.4 - 0.14 * k, 0, SEATS[1].z); b.motion.lean = 0.07 * k; });
+    w.onUpdate((t) => { const k = ramp(t, 0.0, 0.4); b.group.position.set(1.28 - 0.08 * k, 0, SEATS[1].z); b.motion.lean = 0.07 * k; });
     w.focus = b;
     w.cameraFn = shotCam(frameShot([b], { size: 0.2, yaw: -0.7, height: 1.2, fov: 44, headAt: 0.46 }), frameShot([b], { size: 0.23, yaw: -0.62, height: 1.22, fov: 40, headAt: 0.45 }), { at: 0.15, dur: (s.to - s.from) - 0.2 });
     unblock(w, h.candles, b, s.to - s.from + 0.3);
