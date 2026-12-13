@@ -24,9 +24,10 @@ float away downstream past a new wetland.
   platforms, the lottery drum, the calendar, the two pyramids.
 - **The Clock** (top of the frame, only at key beats): white digits on black glass, **DAY 1 OF 7** above it. It stutters
   and glitches in the fear campaign, goes red under ten minutes, hits 00:00:00 at the end.
-- **Colour story:** villains = black, gold and venom-green snake eyes; the AI chair = cold white with amber letters;
-  YOU and the people = water blue and teal. The crown glows gold when it lands and turns **water blue** the moment you
-  turn your back on the throne: the series' signal that you chose the people.
+- **Colour story** (settings and light, never people: every character keeps their own clothes): the villains' world is
+  black and gold with venom-green snake eyes; the AI chair is cold white with amber letters; the hopeful places (the
+  river, the light in the Diorama) are water blue. The crown's glow changes from gold to water blue when you turn your
+  back on the throne: the series' signal that you chose the people.
 
 ## Cast
 - **YOU:** an ordinary person: teal hoodie, jeans-blue legs, short tuft of hair, a glowing crown from Scene 2 on. Often
@@ -70,8 +71,9 @@ float away downstream past a new wetland.
 9. **The Decree (1:31 to 1:43):** clock 00:08:41, red. YOU walk into the crowd with the rolled border map; the noise
    drains away. YOU stop before the Child and her brown cup and offer her an edge. "The people do": together you tear
    it in half; under it, a glowing map of rivers and valleys. "This is Watershed Democracy": white flash, title glow.
-10. **How It Works (1:43 to 2:18):** the Diorama. A ring of about 150 neighbours lights up; one man and one woman step
-    forward glowing (on "a man and a woman"). Pull up and out: 75 glowing pairs form a ring of 150, a council; its own
+10. **How It Works (1:43 to 2:18):** the Diorama. About 150 neighbours (the same cutout figures, in their own clothes)
+    stand in a ring; a soft ring of light appears on the floor around them, and a spotlight picks out one man and one
+    woman, who step forward (on "a man and a woman"). Pull up and out: 75 spotlit pairs form a ring of 150, a council; its own
     pair rises onto a higher platform. Ballot boxes blink out; a lottery drum spins; a calendar riffles through 90 days;
     new faces drop into the seats ("Nobody can build a mafia": a shady figure tries to sit and is spun away). Then the
     two pyramids side by side: a glowing line climbs the new one step by step while the counter ticks 150 → 11,250 →
