@@ -195,22 +195,27 @@ if (has('board') || has('stills')) {
   const f0 = Math.round(from * FPS), f1 = Math.ceil(to * FPS) - 1, nFrames = f1 - f0 + 1;
   const part = has('from') || has('to') ? `_${from}-${to}` : '';
   const out = path.resolve(arg('out', path.join(OUT, `${SLUG}${preview ? '_preview' : ''}${part}.mp4`)));
-  const q = []; for (let f = f0; f <= f1; f++) q.push(f);
+  // the preview draws every other frame (15 fps, each shown twice): half the time, motion still reads
+  const step = preview ? 2 : 1;
+  const q = []; for (let f = f0; f <= f1; f += step) q.push(f);
   const started = new Set();
   state.provider = (w) => { if (!started.has(w)) { started.add(w); return { type: 'warm', t: from, blur }; } const f = q.shift(); return f === undefined ? { type: 'done' } : { type: 'frame', t: f / FPS, f, blur }; };
   const vo = voice();
   // the narration: cut to the part, loudness to −14 LUFS (where YouTube, TikTok and Instagram play), padded with silence
-  // so the picture always runs to its last frame
+  // to exactly the picture's length so its last frames survive (an endless pad overflows ffmpeg's queue on slow renders)
   const audio = vo ? ['-ss', String(from), '-t', String(nFrames / FPS), '-i', vo] : [];
   const vf = preview ? 'vflip,scale=540:960:flags=bicubic' : 'vflip';
   const enc = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-', ...audio,
     '-vf', vf, '-c:v', 'libx264', '-preset', preview ? 'veryfast' : 'slow', '-crf', preview ? '24' : '16', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
-    ...(vo ? ['-af', 'loudnorm=I=-14:TP=-1.5:LRA=11,apad', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-shortest'] : []), '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+    ...(vo ? ['-af', `loudnorm=I=-14:TP=-1.5:LRA=11,apad=whole_dur=${(nFrames / FPS).toFixed(3)}`, '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-t', (nFrames / FPS).toFixed(3)] : []), '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+  // ffmpeg stopping (a full disk, a bad option) ends the render with its reason, not a stack trace
+  enc.stdin.on('error', (e) => state.onError?.(`ffmpeg stopped taking frames (${e.code || e.message}): see its message above. A full disk is the usual cause.`));
+  enc.on('exit', (code) => { if (code && next <= f1) state.onError?.(`ffmpeg stopped with code ${code}: see its message above.`); });
   const pending = new Map(); let next = f0, done = 0, last = Date.now();
   const write = (buf) => new Promise((ok) => { if (enc.stdin.write(buf)) ok(); else enc.stdin.once('drain', ok); });
   state.onFrame = async (f, buf) => {
     pending.set(f, buf);
-    while (pending.has(next)) { const b = pending.get(next); pending.delete(next); next++; done++; await write(b); }
+    while (pending.has(next)) { const b = pending.get(next); pending.delete(next); next += step; done += step; await write(b); if (step === 2 && next - 1 <= f1) await write(b); }
     if (Date.now() - last > 10000) { last = Date.now(); const el = (Date.now() - state.tStart) / 1000; console.log(`  ${done}/${nFrames} frames, about ${Math.max(0, Math.round((el / Math.max(1, done)) * (nFrames - done)))} s to go`); }
   };
   const r = await runWorkers(WORKERS);

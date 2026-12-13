@@ -101,6 +101,20 @@ export const EXPRESSIONS = {
   blink: { eyes: 'closed', brow: [0, 0], mouth: 'smirk' },
 };
 
+/**
+ * A variant of an expression, registered on first use: 'blink' closes the eyes and keeps the brows and mouth; 'talk'
+ * opens the mouth mid-word. Returns the variant's name (usable anywhere an expression name is).
+ */
+export function exprVariant(expr, kind) {
+  const name = `${expr}~${kind}`;
+  if (!EXPRESSIONS[name]) {
+    const e = EXPRESSIONS[expr] || EXPRESSIONS.neutral;
+    EXPRESSIONS[name] = kind === 'blink' ? { ...e, eyes: 'closed' } : { ...e, mouth: e.mouth === 'shout' ? 'talk' : e.mouth === 'grin' ? 'shout' : 'talk' };
+  }
+  return name;
+}
+const BLINKS = new Set(['oval', 'half', 'wide']);
+
 function drawEyes(ctx, type, ex, ey, turn) {
   const dx = R * 0.3, w = R * 0.115, h = R * 0.19;
   for (const s of [-1, 1]) {
@@ -168,6 +182,11 @@ function drawMouth(ctx, type, mx, my, turn) {
     ctx.beginPath(); ctx.moveTo(mx - gw / 2, my); ctx.lineTo(mx + gw / 2, my);
     for (let i = 1; i < 5; i++) { const x = mx - gw / 2 + (gw * i) / 5; ctx.moveTo(x, my - gh / 2); ctx.lineTo(x, my + gh / 2); }
     stroke(ctx, 4);
+  } else if (type === 'talk') {         // mid-word open mouth (card.talk): a rounded D with a tongue
+    ctx.beginPath(); ctx.moveTo(mx - w * 0.55, my - w * 0.05); ctx.quadraticCurveTo(mx, my - w * 0.2, mx + w * 0.55, my - w * 0.05);
+    ctx.quadraticCurveTo(mx + w * 0.45, my + w * 0.72, mx, my + w * 0.75); ctx.quadraticCurveTo(mx - w * 0.45, my + w * 0.72, mx - w * 0.55, my - w * 0.05); ctx.closePath();
+    ctx.fillStyle = INK; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.fillStyle = PALETTE.tongue; ctx.beginPath(); ctx.ellipse(mx, my + w * 0.68, w * 0.34, w * 0.22, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   } else if (type === 'shout') {
     ctx.beginPath(); ctx.moveTo(mx - w * 0.75, my - w * 0.2); ctx.quadraticCurveTo(mx, my - w * 0.42, mx + w * 0.75, my - w * 0.2);
     ctx.quadraticCurveTo(mx + w * 0.6, my + w * 1.15, mx, my + w * 1.2); ctx.quadraticCurveTo(mx - w * 0.6, my + w * 1.15, mx - w * 0.75, my - w * 0.2); ctx.closePath();
@@ -451,6 +470,10 @@ export class Card {
     this.pivot.add(this.mesh);
     this.motion = { rock: 0.025, rockHz: 0.9, bob: 0.015, bobHz: 1.8, lean: 0, hop: null, phase: phaseOf(this.name) };   // seeded from the name: every worker page draws the same motion
     this.timeline = [];              // [{ t, pose, expr, marks }] swaps, no in-betweens
+    this.base = { pose, expr, marks };
+    this.blinks = true;              // blinks every 2.6–4.4 s (seeded from the name), never while the eyes are shut or smiling
+    this.talkSpans = [];             // [[start, end], …] shot-local: the mouth moves on these words (card.talk)
+    this.pop = 0.075;                // squash-and-stretch on each pose or face swap (0 for none)
     this.set(pose, expr, marks);
   }
   set(pose, expr, marks = this.marks || {}) {
@@ -504,14 +527,34 @@ export class Card {
   }
   /** Face swaps on a timeline: list of { t, pose?, expr?, marks? }. */
   swaps(list) { this.timeline = list.slice().sort((a, b) => a.t - b.t); return this; }
+  /** The mouth moves on these words: [[start, end], …] in shot-local seconds (wordsIn(WORDS, shot, i0, i1)). */
+  talk(spans) { this.talkSpans = spans.slice().sort((a, b) => a[0] - b[0]); return this; }
   update(t) {
-    let cur = null; for (const k of this.timeline) if (k.t <= t) cur = k;
-    if (cur) this.set(cur.pose ?? this.pose, cur.expr ?? this.expr, cur.marks ?? this.marks);
+    // the pose and face at t: the start values, then every swap up to t
+    let pose = this.base.pose, expr = this.base.expr, marks = this.base.marks, ts = -1;
+    for (const k of this.timeline) if (k.t <= t) { pose = k.pose ?? pose; expr = k.expr ?? expr; marks = k.marks ?? marks; ts = k.t; }
+    const e = EXPRESSIONS[expr] || EXPRESSIONS.neutral;
+    let face = expr;
+    // talking: open on the first two thirds of each word, flapping at about 7 Hz through long words
+    for (const [a, b] of this.talkSpans) {
+      if (t < a) break;
+      if (t <= b) { const u = t - a, len = b - a; const open = len < 0.28 ? u < 0.66 * len : Math.sin(u * 2 * Math.PI * 7 + Math.PI / 2) > -0.35 && u < len - 0.05; if (open) face = exprVariant(expr, 'talk'); break; }
+    }
+    // blinking: 0.12 s, every 2.6–4.4 s, at a phase seeded from the name
+    if (this.blinks && face === expr && BLINKS.has(e.eyes)) {
+      const ph = this.motion.phase, period = 2.6 + (ph % 1) * 1.8, u = (t + ph * 2.3) % period;
+      if (u >= 0 && u < 0.12) face = exprVariant(expr, 'blink');
+    }
+    this.set(pose, face, marks);
     const m = this.motion, ph = m.phase;
     this.pivot.rotation.z = m.lean + m.rock * Math.sin((t * m.rockHz + ph) * Math.PI * 2);
     let y = m.bob * (0.5 + 0.5 * Math.sin((t * m.bobHz + ph) * Math.PI * 2));
     if (m.hop) { const u = ((t - m.hop.t0) % m.hop.every) / m.hop.dur; if (t >= m.hop.t0 && u >= 0 && u <= 1) y += m.hop.h * 4 * u * (1 - u); }
     this.pivot.position.y = y;
+    // squash and stretch for 0.24 s after a swap: squash, stretch past, settle (volume kept)
+    let sy = 1;
+    if (this.pop && ts > 0 && t - ts < 0.24) { const u = (t - ts) / 0.24; sy = 1 - this.pop * Math.sin(u * 2 * Math.PI) * (1 - u) ** 1.5; }
+    this.pivot.scale.set(1 / Math.sqrt(sy), sy, 1);
   }
   /** Turn about Y only, toward the camera. */
   face(camera) {

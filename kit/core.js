@@ -1,6 +1,8 @@
-// 3D cutout core: renderer, per-frame pipeline and stats (STYLE_SPEC §1–3, §8).
-// renderFrame(t, { blur }) = world.update(t) → draw (sub-frames over a 180° shutter, averaged in half float)
-// → glow (half-res bloom, emissive-only via the alpha mask) → grade → caption → RGBA8 pixels (bottom-up rows).
+// 3D cutout core: renderer, per-frame pipeline and stats.
+// renderFrame(world, t, { blur, mix }) = per world: update(t) → draw (sub-frames over a 90° shutter, averaged in half
+// float) → depth of field (from the last sub-frame's depth) → glow (half-res bloom) → grade; then the finish pass:
+// transition composite of two worlds (crossfade, whip or zoom blur, dip to a colour) → vignette → grain → caption →
+// RGBA8 pixels (bottom-up rows).
 import * as THREE from 'three';
 import { captionLayer } from './caption.js';
 import { LIT, look } from './light.js';
@@ -52,12 +54,21 @@ export class World {
     this.updaters = [];
     this.cards = [];
     this.caption = () => '';
+    this.captionPop = null;              // { age, emph } of the caption, set by film() (animated pop-in)
     this.sun = null;
+    this.camMod = null;                  // (t, camera) => …: a transition's camera offset, set by film() for that window
+    // depth of field: aperture in pixels·metres (blur at distance z = aperture × |1/focus − 1/z| px), false for none;
+    // focus: 'auto' (the most prominent card's head), a distance in m, a point [x, y, z], an Object3D or card, or (t) => any
+    this.dof = { aperture: 36, max: 22 };
+    this.focus = 'auto';
   }
   onUpdate(fn) { this.updaters.push(fn); return fn; }
   addCard(card) { this.cards.push(card); this.scene.add(card.group); return card; }
   update(t) {
-    if (this.cameraFn) this.cameraFn(t, this.camera);
+    const cam = this.camera;
+    if (cam.userData.baseFov !== undefined) { cam.fov = cam.userData.baseFov; delete cam.userData.baseFov; cam.updateProjectionMatrix(); }
+    if (this.cameraFn) this.cameraFn(t, cam);
+    if (this.camMod) this.camMod(t, cam);
     this.camera.updateMatrixWorld();
     for (const fn of this.updaters) fn(t, this);
     for (const c of this.cards) { c.update(t); c.face(this.camera); c.light(this.sun, this.grade); }
@@ -84,13 +95,12 @@ void main(){ vec3 c = texture2D(t, vUv).rgb * 0.2270270270;
   c += (texture2D(t, vUv + dir * 3.2307692308).rgb + texture2D(t, vUv - dir * 3.2307692308).rgb) * 0.0702702703;
   gl_FragColor = vec4(c, 1.0); }`;
 const COPY = `uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb, 1.0); }`;
-const GRADE = `uniform sampler2D tSrc; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tCap;
-uniform float sat; uniform float contrast; uniform float bloomK; uniform vec4 capRect; uniform float capOn; uniform float seed;
+const GRADE = `uniform sampler2D tSrc; uniform sampler2D tB1; uniform sampler2D tB2;
+uniform float sat; uniform float contrast; uniform float bloomK;
 uniform float mode; uniform float expo; uniform vec3 gMul; uniform vec3 gAdd;
 varying vec2 vUv;
 #include <common>
 ${THREE.ShaderChunk.tonemapping_pars_fragment}
-float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 void main(){
   vec3 c;
@@ -100,7 +110,7 @@ void main(){
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = max(mix(vec3(l), c, sat), 0.0);
     c = 0.18 * pow(c / 0.18, vec3(contrast));
-  } else {              // lit look: Standard view + the day grade (exposure, log contrast round 18 %, gain/lift, saturation), then bloom
+  } else {              // lit look: Standard view + the grade (exposure, log contrast round 18 %, gain/lift, saturation), then bloom
     c = texture2D(tSrc, vUv).rgb * expo;
     c = 0.18 * pow(max(c, 0.0) / 0.18, vec3(contrast));
     c = c * gMul + gAdd;
@@ -108,13 +118,67 @@ void main(){
     c = max(mix(vec3(l), c, sat), 0.0);
     c += bloomK * (texture2D(tB1, vUv).rgb + texture2D(tB2, vUv).rgb);
   }
-  c = toSRGB(clamp(c, 0.0, 1.0));
+  gl_FragColor = vec4(toSRGB(clamp(c, 0.0, 1.0)), 1.0);
+}`;
+// depth of field. CoC in full-res pixels from the depth buffer: aperture × (1/focus − 1/z), + behind the focus, − in front.
+const COC = `
+uniform sampler2D tDepth; uniform float near; uniform float far; uniform float focus; uniform float aperture; uniform float maxCoc;
+float linZ(vec2 uv){ float d = texture2D(tDepth, uv).x; return near * far / (far - d * (far - near)); }
+float coc(vec2 uv){ return clamp(aperture * (1.0 / focus - 1.0 / linZ(uv)), -maxCoc, maxCoc); }`;
+// gather at half resolution: 48 taps on a golden spiral out to the centre's CoC; a tap counts when its own CoC reaches
+// back to the centre, so sharp things never smear over a soft background
+const DOF_GATHER = `uniform sampler2D tSrc; uniform vec2 px; varying vec2 vUv; ${COC}
+void main(){
+  float c0 = abs(coc(vUv));
+  vec4 base = texture2D(tSrc, vUv);
+  if (c0 < 0.6) { gl_FragColor = vec4(base.rgb, c0); return; }
+  vec3 sum = base.rgb; float wsum = 1.0;
+  for (int i = 1; i < 48; i++) {
+    float r = sqrt(float(i) / 47.0) * c0, a = float(i) * 2.39996323;
+    vec2 o = vec2(cos(a), sin(a)) * r;
+    vec2 uv = vUv + o * px;
+    float cs = abs(coc(uv));
+    float w = smoothstep(r - 1.5, r + 0.5, cs) + (cs > c0 ? 0.25 : 0.0);
+    sum += texture2D(tSrc, uv).rgb * w; wsum += w;
+  }
+  gl_FragColor = vec4(sum / wsum, c0);
+}`;
+const DOF_MIX = `uniform sampler2D tSrc; uniform sampler2D tBlur; varying vec2 vUv; ${COC}
+void main(){
+  vec4 s = texture2D(tSrc, vUv);
+  float c = abs(coc(vUv));
+  vec3 b = texture2D(tBlur, vUv).rgb;
+  gl_FragColor = vec4(mix(s.rgb, b, smoothstep(0.7, 2.2, c)), s.a);   // alpha (the glow mask) stays sharp
+}`;
+// the finish: one or two graded worlds (a transition), a directional or radial blur along the transition's motion,
+// a dip to a colour, vignette, film grain, dither, then the caption on top
+const FINISH = `uniform sampler2D tA; uniform sampler2D tB; uniform sampler2D tCap;
+uniform float mixK; uniform vec2 blurV; uniform float radial; uniform vec3 dipCol; uniform float dipK;
+uniform float vig; uniform float grain; uniform float seed; uniform vec4 capRect; uniform float capOn;
+varying vec2 vUv;
+float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec3 comp(vec2 uv){ uv = clamp(uv, vec2(0.0005), vec2(0.9995)); vec3 a = texture2D(tA, uv).rgb; if (mixK > 0.001) a = mix(a, texture2D(tB, uv).rgb, mixK); return a; }
+void main(){
+  vec3 c;
+  if (length(blurV) + radial > 0.0008) {
+    c = vec3(0.0); float ws = 0.0;
+    for (int i = 0; i < 40; i++) {
+      float f = float(i) / 39.0 - 0.5, w = 1.0 - abs(f) * 0.9;
+      c += comp(vUv + blurV * f + (vUv - 0.5) * radial * f) * w; ws += w;
+    }
+    c /= ws;
+  } else c = comp(vUv);
+  c = mix(c, dipCol, dipK);
+  vec2 q = (vUv - 0.5) * vec2(1.0, 1.7778);
+  c *= 1.0 - vig * smoothstep(0.45, 1.25, length(q));
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c += (h12(floor(gl_FragCoord.xy * 0.5) + seed * 17.31) - 0.5) * grain * (1.0 - 0.7 * l);
   c += (h12(gl_FragCoord.xy + seed) - 0.5) / 255.0;
   if (capOn > 0.5 && vUv.x >= capRect.x && vUv.x <= capRect.z && vUv.y >= capRect.y && vUv.y <= capRect.w) {
     vec4 k = texture2D(tCap, vec2((vUv.x - capRect.x) / (capRect.z - capRect.x), (vUv.y - capRect.y) / (capRect.w - capRect.y)));
     c = mix(c, k.rgb, k.a);
   }
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
 // grade presets (§3)
@@ -123,6 +187,35 @@ export const GRADES = {
   interior: { exposure: 1.0, sat: 1.05, contrast: 1.08 },
   night: { exposure: 1.0, sat: 1.15, contrast: 1.1 },
 };
+/** The finishing look over every frame: vignette (corner darkening) and film grain (amplitude in 0..1). */
+export const FINISH_LOOK = { vignette: 0.22, grain: 0.035 };
+
+const _fv = new THREE.Vector3(), _fw = new THREE.Vector3(), _fd = new THREE.Vector3();
+/**
+ * Focus distance (m) for a world's depth of field. world.focus: 'auto' = the card whose head is biggest on screen (the
+ * subject), a number (m), [x, y, z], a THREE.Vector3, an Object3D or a card, or a function (t) → any of those.
+ */
+export function focusDistance(world, t) {
+  const cam = world.camera; cam.getWorldPosition(_fv); cam.getWorldDirection(_fd);
+  let f = typeof world.focus === 'function' ? world.focus(t) : world.focus;
+  const along = (p) => Math.max(0.3, _fw.copy(p).sub(_fv).dot(_fd));           // depth along the view, as the depth buffer sees it
+  if (typeof f === 'number') return f;
+  if (Array.isArray(f)) return along(_fw.set(...f).clone());
+  if (f?.isVector3) return along(f);
+  if (f?.headCenter) return along(f.headCenter(new THREE.Vector3()));
+  if (f?.isObject3D) return along(f.getWorldPosition(new THREE.Vector3()));
+  let best = null, bestSize = 0;
+  for (const c of world.cards) {
+    if (!c.group.visible) continue;
+    const h = c.headCenter(new THREE.Vector3()), d = h.clone().sub(_fv).dot(_fd);
+    if (d < 0.3) continue;
+    const p = h.clone().project(cam);
+    if (Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) continue;
+    const size = c.headRadius() / d;
+    if (size > bestSize) { bestSize = size; best = d; }
+  }
+  return best ?? 25;
+}
 
 // ---------------------------------------------------------------- core
 /**
@@ -143,13 +236,18 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
   const gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown';
 
   const rtOpts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace };
-  const rtScene = new THREE.WebGLRenderTarget(W, H, { ...rtOpts, samples: msaa, depthBuffer: true });
+  const depthTexture = new THREE.DepthTexture(W, H, THREE.FloatType);
+  const rtScene = new THREE.WebGLRenderTarget(W, H, { ...rtOpts, samples: msaa, depthBuffer: true, depthTexture });
+  rtScene.resolveDepthBuffer = true;
   const rtAccum = new THREE.WebGLRenderTarget(W, H, { ...rtOpts, depthBuffer: false });
+  const rtDof = new THREE.WebGLRenderTarget(W, H, { ...rtOpts, depthBuffer: false });
   const hw = W / 2, hh = H / 2, qw = W / 4, qh = H / 4;
   const rtA = new THREE.WebGLRenderTarget(hw, hh, { ...rtOpts, depthBuffer: false });
   const rtA2 = new THREE.WebGLRenderTarget(hw, hh, { ...rtOpts, depthBuffer: false });
   const rtB = new THREE.WebGLRenderTarget(qw, qh, { ...rtOpts, depthBuffer: false });
   const rtB2 = new THREE.WebGLRenderTarget(qw, qh, { ...rtOpts, depthBuffer: false });
+  const rtHalfDof = new THREE.WebGLRenderTarget(hw, hh, { ...rtOpts, depthBuffer: false });
+  const rtG = [0, 1].map(() => new THREE.WebGLRenderTarget(W, H, { ...rtOpts, depthBuffer: false }));   // graded worlds A and B
   const rtOut = present ? null : new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, colorSpace: THREE.NoColorSpace });
   const outBuf = present ? null : new Uint8Array(W * H * 4);
 
@@ -162,27 +260,32 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
   const preMat = passMat(PRE, { t: { value: null }, px: { value: new THREE.Vector2(1 / W, 1 / H) }, thr: { value: 0.9 }, allThr: { value: 1 }, allK: { value: 0 }, expo: { value: 1 } });
   const blurMat = passMat(BLUR9, { t: { value: null }, dir: { value: new THREE.Vector2() } });
   const copyMat = passMat(COPY, { t: { value: null } });
+  const cocU = () => ({ tDepth: { value: depthTexture }, near: { value: 0.1 }, far: { value: 1500 }, focus: { value: 10 }, aperture: { value: 36 }, maxCoc: { value: 22 } });
+  const gatherMat = passMat(DOF_GATHER, { tSrc: { value: null }, px: { value: new THREE.Vector2(1 / W, 1 / H) }, ...cocU() });
+  const dofMixMat = passMat(DOF_MIX, { tSrc: { value: null }, tBlur: { value: rtHalfDof.texture }, ...cocU() });
   const cap = captionLayer({ font: captionFont });
   const gradeMat = passMat(GRADE, {
-    tSrc: { value: null }, tB1: { value: rtA.texture }, tB2: { value: rtB.texture }, tCap: { value: cap.texture },
-    sat: { value: 1.12 }, contrast: { value: 1.2 }, bloomK: { value: 0.9 }, capRect: { value: cap.rect }, capOn: { value: 0 }, seed: { value: 0 },
+    tSrc: { value: null }, tB1: { value: rtA.texture }, tB2: { value: rtB.texture },
+    sat: { value: 1.12 }, contrast: { value: 1.2 }, bloomK: { value: 0.9 },
     toneMappingExposure: { value: 1 }, mode: { value: 0 }, expo: { value: 1 }, gMul: { value: new THREE.Vector3(1, 1, 1) }, gAdd: { value: new THREE.Vector3() } });
+  const finishMat = passMat(FINISH, {
+    tA: { value: rtG[0].texture }, tB: { value: rtG[1].texture }, tCap: { value: cap.texture }, mixK: { value: 0 }, blurV: { value: new THREE.Vector2() }, radial: { value: 0 },
+    dipCol: { value: new THREE.Vector3(1, 1, 1) }, dipK: { value: 0 }, vig: { value: FINISH_LOOK.vignette }, grain: { value: FINISH_LOOK.grain }, seed: { value: 0 },
+    capRect: { value: cap.rect }, capOn: { value: 0 } });
 
   function blur2(src, a, b, w, h, spread) {
     blurMat.uniforms.t.value = src.texture; blurMat.uniforms.dir.value.set(spread / w, 0); fsPass(blurMat, b);
     blurMat.uniforms.t.value = b.texture; blurMat.uniforms.dir.value.set(0, spread / h); fsPass(blurMat, a);
   }
 
-  let last = { calls: 0, triangles: 0 };
-  /** Render one frame of `world` at time t (seconds). Returns { pixels, ms, calls, triangles, subframes } (pixels null when presenting). */
-  function renderFrame(world, t, { blur = 'standard', read = !present } = {}) {
-    const N = BLUR[blur] ?? 1;
-    renderer.info.reset();
-    const t0 = performance.now();
+  /** One world at time t, through draw → depth of field → glow → grade, into rtG[slot]. */
+  function drawWorld(world, t, N, slot) {
     let src;
     renderer.shadowMap.autoUpdate = false;
+    const dofOn = !!(world.dof && world.dof.aperture > 0);
     if (N === 1) {
       world.update(t); renderer.shadowMap.needsUpdate = true;
+      rtScene.resolveDepthBuffer = dofOn;                 // depth is read back only for depth of field
       renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(world.scene, world.camera);
       src = rtScene;
     } else {
@@ -191,12 +294,23 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
       for (let k = 0; k < N; k++) {
         world.update(t + (k / N) * SHUTTER);
         renderer.shadowMap.needsUpdate = k === 0;       // the sun barely moves inside one shutter: shadows drawn once per frame
+        rtScene.resolveDepthBuffer = dofOn && k === N - 1;   // depth of field reads the last sub-frame's depth only
         renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(world.scene, world.camera);
         accumMat.uniforms.t.value = rtScene.texture; fsPass(accumMat, rtAccum, false);   // autoClear off: keep the running sum
       }
       src = rtAccum;
     }
-    const sceneCalls = renderer.info.render.calls, sceneTris = renderer.info.render.triangles;
+    // depth of field from the last sub-frame's depth
+    const dof = world.dof;
+    if (dofOn) {
+      const cam = world.camera, f = Math.max(0.3, focusDistance(world, t));
+      for (const m of [gatherMat, dofMixMat]) {
+        const u = m.uniforms; u.near.value = cam.near; u.far.value = cam.far; u.focus.value = f; u.aperture.value = dof.aperture; u.maxCoc.value = dof.max ?? 22;
+      }
+      gatherMat.uniforms.tSrc.value = src.texture; fsPass(gatherMat, rtHalfDof);
+      dofMixMat.uniforms.tSrc.value = src.texture; fsPass(dofMixMat, rtDof);
+      src = rtDof;
+    }
     // glow: emissive-only (alpha mask), half then quarter resolution
     const lit = look() === 'lit', lg = LIT.grades[world.grade] || LIT.grades.exterior;
     preMat.uniforms.allK.value = lit ? lg.bloomK / 0.9 : 0; preMat.uniforms.allThr.value = lg.bloomThr; preMat.uniforms.expo.value = Math.pow(2, lg.ev);
@@ -204,7 +318,7 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
     blur2(rtA, rtA, rtA2, hw, hh, 1.0);
     copyMat.uniforms.t.value = rtA.texture; fsPass(copyMat, rtB);
     blur2(rtB, rtB, rtB2, qw, qh, 1.5);
-    // grade + caption
+    // grade
     const g = GRADES[world.grade] || GRADES.exterior;
     gradeMat.uniforms.tSrc.value = src.texture;
     gradeMat.uniforms.sat.value = g.sat; gradeMat.uniforms.contrast.value = g.contrast; gradeMat.uniforms.toneMappingExposure.value = g.exposure;
@@ -213,10 +327,34 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
       gradeMat.uniforms.sat.value = lg.sat; gradeMat.uniforms.contrast.value = lg.contrast; gradeMat.uniforms.expo.value = Math.pow(2, lg.ev);
       gradeMat.uniforms.gMul.value.set(...(lg.mul || [1, 1, 1])); gradeMat.uniforms.gAdd.value.set(...(lg.add || [0, 0, 0]));
     }
-    gradeMat.uniforms.seed.value = (t * 37.17) % 97;
+    fsPass(gradeMat, rtG[slot]);
+  }
+
+  let last = { calls: 0, triangles: 0 };
+  /**
+   * Render one frame of `world` at time t (seconds). `mix` (transitions, set by film()): { world, t, k } a second world
+   * blended in at weight k, plus `blur` [x, y] (a directional blur, uv units), `radial` (zoom blur), `dip` { color, k }.
+   * Returns { pixels, ms, calls, triangles, subframes } (pixels null when presenting).
+   */
+  function renderFrame(world, t, { blur = 'standard', read = !present, mix = null } = {}) {
+    const N = BLUR[blur] ?? 1;
+    renderer.info.reset();
+    const t0 = performance.now();
+    drawWorld(world, t, N, 0);
+    const sceneCalls = renderer.info.render.calls, sceneTris = renderer.info.render.triangles;
+    const fu = finishMat.uniforms;
+    fu.mixK.value = 0; fu.blurV.value.set(0, 0); fu.radial.value = 0; fu.dipK.value = 0;
+    if (mix) {
+      if (mix.world && mix.k > 0.001) { drawWorld(mix.world, mix.t, N, 1); fu.mixK.value = mix.k; }
+      if (mix.blur) fu.blurV.value.set(mix.blur[0], mix.blur[1]);
+      fu.radial.value = mix.radial || 0;
+      if (mix.dip) { fu.dipCol.value.set(...mix.dip.color); fu.dipK.value = mix.dip.k; }
+    }
+    fu.vig.value = world.finish?.vignette ?? FINISH_LOOK.vignette; fu.grain.value = world.finish?.grain ?? FINISH_LOOK.grain;
+    fu.seed.value = (t * 37.17) % 97;
     const text = world.caption(t) || '';
-    gradeMat.uniforms.capOn.value = cap.set(text) ? 1 : 0;
-    fsPass(gradeMat, rtOut);                                     // rtOut null = the canvas itself
+    fu.capOn.value = cap.set(text, world.captionPop || {}) ? 1 : 0;
+    fsPass(finishMat, rtOut);                                    // rtOut null = the canvas itself
     if (read && rtOut) renderer.readRenderTargetPixels(rtOut, 0, 0, W, H, outBuf);
     renderer.setRenderTarget(null);
     const ms = performance.now() - t0;

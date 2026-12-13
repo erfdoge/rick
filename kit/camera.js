@@ -1,37 +1,62 @@
-// Keyed camera (STYLE_SPEC §6): eased in-out moves between keys, slow linear drift on holds,
-// a small handheld wobble always on. Lens: 65° default vertical FOV, 75° wides, down to 40° at the end of a push.
+// Keyed camera: eased moves between keys, a slow drift through the whole shot, a small handheld wobble always on.
+// Lens: 65° default vertical FOV, 75° wides, down to 40° at the end of a push.
 import * as THREE from 'three';
 
 export const FOV = { default: 65, wide: 75, tight: 40 };
-const ease = { inOut: (u) => u * u * (3 - 2 * u), linear: (u) => u };
+/** Easing curves for camera moves (0..1 → 0..1). 'smooth' (the default) starts and lands with no jolt at all. */
+export const EASE = {
+  smooth: (u) => u * u * u * (u * (u * 6 - 15) + 10),            // quintic: zero speed and acceleration at both ends
+  inOut: (u) => u * u * (3 - 2 * u),                               // cubic
+  linear: (u) => u,
+  in: (u) => u * u * u,                                            // accelerate out of a hold (into a whip or a cut)
+  out: (u) => 1 - (1 - u) ** 3,                                    // arrive fast, land soft (out of a whip)
+  settle: (u) => { const c1 = 0.9, c3 = c1 + 1; return 1 + c3 * (u - 1) ** 3 + c1 * (u - 1) ** 2; },   // lands with a 2 % overshoot
+  snap: (u) => (u < 0.5 ? 0.5 * 2 ** (20 * u - 10) : 1 - 0.5 * 2 ** (-20 * u + 10)),                      // punchy: a slam zoom
+};
 const V = (a) => new THREE.Vector3(...a);
 
 /**
- * keys: [{ t, pos:[x,y,z], look:[x,y,z], fov?, ease?: 'inOut'|'linear' }] sorted by t.
- * The segment into a key uses that key's ease (default inOut; use 'linear' for drift holds).
- * Before the first / after the last key the camera keeps drifting with `drift` (m/s, world vector).
- * wobble: amplitude in degrees (0 disables).
- * Returns (t, camera) => applies the pose.
+ * keys: [{ t, pos:[x,y,z], look:[x,y,z], fov?, ease?, orbit? }] sorted by t (shot-local seconds).
+ * The segment into a key uses that key's ease (default 'smooth'). orbit: true swings that segment round the look point
+ * at a steady distance (an arc), instead of a straight line. Between moves the camera holds its key.
+ * drift: m/s (world vector) added through the whole shot, holds and moves alike, so the camera never stops and never
+ * jolts where a hold meets a move. wobble: handheld sway in degrees (0 for none). shake: impacts, [{ t, amp, dur }]
+ * (degrees, seconds): a jolt that dies away (a slam, a launch, an explosion); amp 0.6 is a thud, 2 a blast.
+ * Returns (t, camera) => applies the pose; fn.pose(t) → { pos, look, fov }.
  */
-export function keyedCamera(keys, { drift = [0, 0, 0], wobble = 0.18, seed = 0 } = {}) {
-  const K = keys.map((k) => ({ t: k.t, pos: V(k.pos), look: V(k.look), fov: k.fov ?? FOV.default, ease: ease[k.ease || 'inOut'] }));
+export function keyedCamera(keys, { drift = [0, 0, 0], wobble = 0.14, seed = 0, shake = [] } = {}) {
+  const K = keys.map((k) => ({ t: k.t, pos: V(k.pos), look: V(k.look), fov: k.fov ?? FOV.default, ease: EASE[k.ease || 'smooth'] || EASE.smooth, orbit: !!k.orbit }));
   const dv = V(drift);
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), dA = new THREE.Vector3(), dB = new THREE.Vector3();
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
   function pose(t) {
-    if (t <= K[0].t) { const k = K[0], dt = t - k.t; pos.copy(k.pos).addScaledVector(dv, dt); look.copy(k.look).addScaledVector(dv, dt); return k.fov; }
-    const L = K[K.length - 1];
-    if (t >= L.t) { const dt = t - L.t; pos.copy(L.pos).addScaledVector(dv, dt); look.copy(L.look).addScaledVector(dv, dt); return L.fov; }
-    let i = 0; while (K[i + 1].t < t) i++;
-    const a = K[i], b = K[i + 1], u = b.ease((t - a.t) / (b.t - a.t));
-    pos.lerpVectors(a.pos, b.pos, u);
-    // turn the view direction on the sphere (so whips sweep, not cut across), lerp the focus distance
-    dA.subVectors(a.look, a.pos); dB.subVectors(b.look, b.pos);
-    const la = dA.length(), lb = dB.length();
-    dA.normalize(); dB.normalize();
-    qa.setFromUnitVectors(dA, dB); qb.identity().slerp(qa, u);
-    look.copy(dA).applyQuaternion(qb).multiplyScalar(la + (lb - la) * u).add(pos);
-    return a.fov + (b.fov - a.fov) * u;
+    let fov;
+    if (t <= K[0].t) { pos.copy(K[0].pos); look.copy(K[0].look); fov = K[0].fov; }
+    else if (t >= K[K.length - 1].t) { const L = K[K.length - 1]; pos.copy(L.pos); look.copy(L.look); fov = L.fov; }
+    else {
+      let i = 0; while (K[i + 1].t < t) i++;
+      const a = K[i], b = K[i + 1], u = b.ease((t - a.t) / (b.t - a.t));
+      look.lerpVectors(a.look, b.look, u);
+      if (b.orbit) {
+        // round the (moving) look point: angle, distance and height each eased
+        const ra = Math.hypot(a.pos.x - a.look.x, a.pos.z - a.look.z), rb = Math.hypot(b.pos.x - b.look.x, b.pos.z - b.look.z);
+        const aa = Math.atan2(a.pos.z - a.look.z, a.pos.x - a.look.x); let ab = Math.atan2(b.pos.z - b.look.z, b.pos.x - b.look.x);
+        while (ab - aa > Math.PI) ab -= 2 * Math.PI; while (ab - aa < -Math.PI) ab += 2 * Math.PI;
+        const ang = aa + (ab - aa) * u, r = ra + (rb - ra) * u, h = (a.pos.y - a.look.y) + ((b.pos.y - b.look.y) - (a.pos.y - a.look.y)) * u;
+        pos.set(look.x + Math.cos(ang) * r, look.y + h, look.z + Math.sin(ang) * r);
+      } else {
+        pos.lerpVectors(a.pos, b.pos, u);
+        // turn the view direction on the sphere (so whips sweep, not cut across), lerp the focus distance
+        dA.subVectors(a.look, a.pos); dB.subVectors(b.look, b.pos);
+        const la = dA.length(), lb = dB.length();
+        dA.normalize(); dB.normalize();
+        qa.setFromUnitVectors(dA, dB); qb.identity().slerp(qa, u);
+        look.copy(dA).applyQuaternion(qb).multiplyScalar(la + (lb - la) * u).add(pos);
+      }
+      fov = a.fov + (b.fov - a.fov) * u;
+    }
+    pos.addScaledVector(dv, t); look.addScaledVector(dv, t);
+    return fov;
   }
   const w = (t, f, p) => Math.sin(t * f * Math.PI * 2 + p);
   const deg = Math.PI / 180;
@@ -46,10 +71,28 @@ export function keyedCamera(keys, { drift = [0, 0, 0], wobble = 0.18, seed = 0 }
       camera.rotateX(wobble * deg * (0.6 * w(t, 0.51, s + 3) + 0.4 * w(t, 1.31, s + 4)));
       camera.rotateZ(wobble * 0.5 * deg * w(t, 0.37, s + 5));
     }
+    for (const j of shake) {
+      const u = t - j.t, dur = j.dur ?? 0.6;
+      if (u < 0 || u > dur) continue;
+      const k = (j.amp ?? 0.8) * deg * Math.exp(-5 * u / dur) * Math.min(1, u / 0.02);
+      camera.rotateY(k * (0.7 * w(u, 13.1, 1) + 0.3 * w(u, 21.7, 2)));
+      camera.rotateX(k * (0.7 * w(u, 11.3, 3) + 0.3 * w(u, 19.1, 4)));
+      camera.rotateZ(k * 0.4 * w(u, 9.7, 5));
+    }
     if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   };
   fn.pose = (t) => { const fov = pose(t); return { pos: pos.clone(), look: look.clone(), fov }; };
   return fn;
+}
+
+/**
+ * The standard shot camera: lands settled on A, holds (drifting), makes one eased move to B starting at `at` (shot-local
+ * s) over `dur` s, then holds B (drifting). A and B are { pos, look, fov } (frameShot() gives them). With no B it just
+ * drifts on A. Options: ease ('smooth'), orbit (arc round the subject), drift (m/s), wobble (deg), seed, shake.
+ */
+export function shotCam(A, B, { at = 0.9, dur = 1.2, ease = 'smooth', orbit = false, drift = [0.04, 0, -0.04], wobble = 0.14, seed = 0, shake = [] } = {}) {
+  const keys = B ? [{ t: 0, ...A }, { t: at, ...A }, { t: at + dur, ...B, ease, orbit }] : [{ t: 0, ...A }];
+  return keyedCamera(keys, { drift, wobble, seed, shake });
 }
 
 /** Horizontal FOV (degrees) for a vertical FOV at 9:16. */

@@ -2,7 +2,7 @@
 // the pieces a chapter's scene.js is built from. A scene module's default export is the factory film() returns:
 //   async (canvas, { width, height, fps, blur, probe }) => ({ render(t), timing(), probeFrame() })
 import * as THREE from 'three';
-import { createCore, disposeWorld, FPS, framing, H, W, World } from './core.js';
+import { createCore, disposeWorld, focusDistance, FPS, framing, H, W, World } from './core.js';
 import { setLook } from './light.js';
 
 export * from './camera.js';
@@ -54,20 +54,25 @@ export function captionGroups(words, { maxWords = 3, maxChars = 16, minDur = 0.1
  * Captions from the chapter's word list (words.json: [{ i, w, start, end }] or { words: [...] }, seconds from the
  * chapter's start). Short words ride with their neighbour (captionGroups), lowercase, punctuation kept. Each caption
  * shows from its first word's start − 0.08 s until the next caption, the last one until 0.4 s after its word ends.
- * Returns caption(t) → text.
+ * Returns caption(t) → text; caption.at(t) → { text, age, emph } (seconds since it appeared, and which of its words are
+ * emphasised: numbers, plus the word indices in `emphasize`).
  */
-export function captions(words, { sync = CAPTION_SYNC } = {}) {
+export function captions(words, { sync = CAPTION_SYNC, emphasize = [] } = {}) {
   const list = (Array.isArray(words) ? words : words?.words || [])
     .filter((w) => w && typeof w.w === 'string' && w.w.trim() && Number.isFinite(w.start))
     .slice().sort((a, b) => a.start - b.start);
-  const caps = captionGroups(list).map((g) => ({ text: g.map((k) => list[k].w.trim()).join(' ').toLowerCase(), on: list[g[0]].start + sync }));
+  const strong = new Set(emphasize);
+  const caps = captionGroups(list).map((g) => ({ text: g.map((k) => list[k].w.trim()).join(' ').toLowerCase(), on: list[g[0]].start + sync,
+    emph: g.map((k, j) => (/\d/.test(list[k].w) || strong.has(list[k].i ?? k) ? j : -1)).filter((j) => j >= 0) }));
   const last = list[list.length - 1], off = last ? (Number.isFinite(last.end) ? last.end : last.start + 0.5) + CAPTION_TAIL : 0;
-  return (t) => {
+  const find = (t) => {
     let lo = 0, hi = caps.length - 1, k = -1;
     while (lo <= hi) { const m = (lo + hi) >> 1; if (caps[m].on <= t) { k = m; lo = m + 1; } else hi = m - 1; }
-    if (k < 0 || (k === caps.length - 1 && t >= off)) return '';
-    return caps[k].text;
+    return k < 0 || (k === caps.length - 1 && t >= off) ? null : caps[k];
   };
+  const fn = (t) => find(t)?.text ?? '';
+  fn.at = (t) => { const c = find(t); return c ? { text: c.text, age: t - c.on, emph: c.emph } : { text: '', age: 9, emph: [] }; };
+  return fn;
 }
 
 function checkShots(shots) {
@@ -82,18 +87,22 @@ function checkShots(shots) {
 }
 
 /**
- * Shots that cut on story words (fix round): list = [{ word, build, size?, caption? }] where `word` is the index in
- * `words` the shot starts on. Each cut lands `lead` s before its word starts; the first shot starts at 0 and the last
- * ends `tail` s after the last word. Swapping in a new voice (new word times) re-times every cut by itself.
+ * Shots that cut on story words: list = [{ word, build, beat?, trans?, size?, name?, caption? }] where `word` is the index
+ * in `words` the shot starts on and `beat` the index of the word the shot is about (the board shows that moment). Each cut
+ * lands `lead` s before its word starts; the first shot starts at 0 and the last ends `tail` s after the last word.
+ * Swapping in a new voice (new word times) re-times every cut by itself.
  */
 export function onWords(words, list, { lead = 0.08, tail = 0.5 } = {}) {
   const ws = (Array.isArray(words) ? words : words?.words || []).slice().sort((a, b) => a.start - b.start);
   const end = ws[ws.length - 1].end + tail;
   const from = list.map((s, k) => (k === 0 ? 0 : Math.max(0, ws[s.word].start - lead)));
-  return list.map((s, k) => ({ ...s, from: +from[k].toFixed(3), to: +(k + 1 < list.length ? from[k + 1] : end).toFixed(3) }));
+  return list.map((s, k) => ({ ...s, from: +from[k].toFixed(3), to: +(k + 1 < list.length ? from[k + 1] : end).toFixed(3),
+    ...(Number.isInteger(s.beat) ? { beat: +(ws[s.beat].start - from[k]).toFixed(3), beatWord: s.beat } : {}) }));
 }
 /** Shot-local seconds when word `i` starts, for a shot from `onWords` (face swaps and props on their words). */
 export const wordAt = (words, shot, i) => +(((Array.isArray(words) ? words : words.words)[i].start - shot.from).toFixed(3));
+/** Shot-local [start, end] of words i0..i1 (inclusive): what card.talk() takes, so a mouth moves on the voice's words. */
+export const wordsIn = (words, shot, i0, i1) => (Array.isArray(words) ? words : words.words).slice(i0, i1 + 1).map((w) => [+(w.start - shot.from).toFixed(3), +(w.end - shot.from).toFixed(3)]);
 
 /**
  * Framing audit over a film's shots (sampled every `step` s): framing() problems, plus 'early-move' when the camera
@@ -147,18 +156,73 @@ export function clearLens(world, len, { r = 2.5, step = 0.25 } = {}) {
   });
 }
 
+// ---------------------------------------------------------------- transitions
+/** Default length (s) of each transition, centred on the cut. */
+export const TRANSITIONS = { cut: 0, whip: 0.34, push: 0.4, pull: 0.4, dissolve: 0.5, dip: 0.5 };
 /**
- * A chapter as a list of shots. shots: [{ from, to, build() → World, caption? }] in seconds of the chapter, in order,
- * covering 0…duration (the last `to` is the duration). Each shot's World sees shot-local time (t − from).
+ * A shot's way in, from the shot before: 'cut' (default), 'whip' / 'whip-left' / 'whip-right' / 'whip-up' / 'whip-down'
+ * (a fast pan that blurs out of the last shot and into this one), 'push' (fly forward through the cut), 'pull' (fly
+ * back through it), 'dissolve', 'dip' / 'dip-white' / 'dip-black' (through a flash of colour). Or { type, dir, dur, color }.
+ */
+export function parseTrans(tr) {
+  if (!tr || tr === 'cut') return null;
+  const o = typeof tr === 'string' ? (() => { const [type, dir] = tr.split('-'); return { type, dir }; })() : { ...tr };
+  if (!(o.type in TRANSITIONS)) throw new Error(`unknown transition '${o.type}' (use ${Object.keys(TRANSITIONS).join(', ')})`);
+  if (o.type === 'cut') return null;
+  o.dur = o.dur ?? TRANSITIONS[o.type];
+  if (o.type === 'whip') o.dir = o.dir || 'left';
+  if (o.type === 'dip') o.color = o.color || (o.dir === 'black' ? [0, 0, 0] : [1, 1, 1]);
+  return o;
+}
+const TAU = Math.PI * 2;
+const swell = (p) => p - Math.sin(TAU * p) / TAU;                  // 0→1 with speed 0 at both ends, fastest at the cut
+const swellV = (p) => 1 - Math.cos(TAU * p);                       // its speed (peak 2)
+const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+const _up = new THREE.Vector3(0, 1, 0), _fwd = new THREE.Vector3();
+const WHIP_ANGLE = 0.62, MOVE_SHARE = 0.55, BAND = 0.09;
+
+/**
+ * Camera offsets and the finish-pass blur for a transition at progress p (0..1 across its window). side 'A' = the shot
+ * being left, 'B' = the shot arriving. Returns (t, camera) => … to set as world.camMod, given progress of shot-local t.
+ */
+function transCam(tr, side, progressOf, world) {
+  return (tl, cam) => {
+    const p = progressOf(tl), u = swell(p);
+    if (tr.type === 'whip') {
+      const off = side === 'A' ? 2 * WHIP_ANGLE * u : 2 * WHIP_ANGLE * (u - 1);
+      const s = tr.dir === 'right' || tr.dir === 'down' ? -1 : 1;
+      if (tr.dir === 'up' || tr.dir === 'down') cam.rotateX(s * off); else cam.rotateOnWorldAxis(_up, s * off);
+    } else if (tr.type === 'push' || tr.type === 'pull') {
+      cam.updateMatrixWorld();
+      const d = Math.min(40, focusDistance(world, tl)) * MOVE_SHARE, s = tr.type === 'push' ? 1 : -1;
+      const off = side === 'A' ? 2 * u : 2 * (u - 1);              // in units of d: A flies 0→1, B arrives −1→0
+      cam.getWorldDirection(_fwd); cam.position.addScaledVector(_fwd, s * d * off);
+      const fov0 = cam.fov, f = fov0 * (1 - s * 0.16 * off);
+      if (Math.abs(f - fov0) > 1e-3) { cam.userData.baseFov ??= fov0; cam.fov = f; cam.updateProjectionMatrix(); }   // World.update puts the lens back
+    }
+  };
+}
+
+/**
+ * A chapter as a list of shots. shots: [{ from, to, build() → World, caption?, trans?, beat?, name?, size? }] in seconds of
+ * the chapter, in order, covering 0…duration (the last `to` is the duration). Each shot's World sees shot-local time
+ * (t − from). `trans` is how the shot comes in from the one before (parseTrans); its window is centred on the cut, so the
+ * shot before runs on past its end and this one starts before its start (negative local time) while both show.
  * Worlds are built lazily on first use; at most KEEP_WORLDS stay built. Motion-blur sub-frames stay in the frame's shot.
- * Captions come from `words` (captions()) unless a shot sets `caption` (a string, or (tLocal, t) → string) or the film
- * sets `caption` (a function of chapter t, or false for none).
+ * Captions come from `words` (captions(), with `emphasize` word indices in yellow) unless a shot sets `caption` (a string,
+ * or (tLocal, t) → string) or the film sets `caption` (a function of chapter t, or false for none).
  * Returns the scene factory: async (canvas, { width, height, fps, blur, probe }) → { render(t), timing(), probeFrame() }.
  */
-export function film({ shots, words = [], caption } = {}) {
+export function film({ shots, words = [], caption, emphasize = [] } = {}) {
   checkShots(shots);
-  const capFn = typeof caption === 'function' ? caption : caption === false ? () => '' : captions(words);
+  const auto = captions(words, { emphasize });
+  const capFn = typeof caption === 'function' ? caption : caption === false ? () => '' : auto;
   const duration = shots[shots.length - 1].to;
+  const trans = shots.map((s, i) => {
+    const tr = i ? parseTrans(s.trans) : null;
+    if (tr) tr.half = Math.min(tr.dur / 2, 0.45 * (s.to - s.from), 0.45 * (shots[i - 1].to - shots[i - 1].from));
+    return tr;
+  });
   return async function scene(canvas, opts = {}) {
     const { width = W, height = H, fps = FPS, blur = 'off', present = true } = opts;
     if (opts.look) setLook(opts.look);
@@ -176,13 +240,46 @@ export function film({ shots, words = [], caption } = {}) {
       return w;
     };
     const shotAt = (t) => { let lo = 0, hi = shots.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (t < shots[m].to) hi = m; else lo = m + 1; } return lo; };
+    const captionFor = (s, t, w) => {
+      if (s.caption !== undefined) { w.captionPop = null; const text = typeof s.caption === 'function' ? s.caption(t - s.from, t) : String(s.caption ?? ''); return text; }
+      if (capFn === auto) { const c = auto.at(t); w.captionPop = { age: c.age, emph: c.emph }; return c.text; }
+      w.captionPop = null; return capFn(t);
+    };
     worldFor(0);                           // build (and compile) the first shot while the page waits
     return {
       render(t) {
-        const i = shotAt(t), s = shots[i], w = worldFor(i);
-        const text = s.caption === undefined ? capFn(t) : typeof s.caption === 'function' ? s.caption(t - s.from, t) : String(s.caption ?? '');
-        w.caption = () => text;
-        return core.renderFrame(w, t - s.from, { blur });
+        const i = shotAt(t);
+        // a transition window around a cut: into shot i (just after its start) or into shot i + 1 (just before it)
+        let A = -1, B = -1;
+        if (i > 0 && trans[i] && t < shots[i].from + trans[i].half) { A = i - 1; B = i; }
+        else if (i + 1 < shots.length && trans[i + 1] && t >= shots[i + 1].from - trans[i + 1].half) { A = i; B = i + 1; }
+        if (A < 0) {
+          const s = shots[i], w = worldFor(i);
+          w.camMod = null;
+          const text = captionFor(s, t, w); w.caption = () => text;
+          return core.renderFrame(w, t - s.from, { blur });
+        }
+        const tr = trans[B], c = shots[B].from, p = (t - (c - tr.half)) / (2 * tr.half);
+        const wa = worldFor(A), wb = worldFor(B), sa = shots[A], sb = shots[B];
+        const progA = (tl) => (tl + sa.from - (c - tr.half)) / (2 * tr.half), progB = (tl) => (tl + sb.from - (c - tr.half)) / (2 * tr.half);
+        wa.camMod = transCam(tr, 'A', progA, wa); wb.camMod = transCam(tr, 'B', progB, wb);
+        let main = p < 0.5 ? wa : wb, other = null, k = 0, mixBlur = null, radial = 0, dip = null;
+        if (tr.type === 'dissolve') { main = wa; other = wb; k = smooth(0, 1, p); }
+        else if (tr.type === 'dip') { dip = { color: tr.color, k: p < 0.5 ? smooth(0, 0.5, p) : 1 - smooth(0.5, 1, p) }; }
+        else {                             // whip, push, pull: one world at a time, crossfaded under the peak blur
+          if (p > 0.5 - BAND && p < 0.5 + BAND) { main = wa; other = wb; k = smooth(0.5 - BAND, 0.5 + BAND, p); }
+          const speed = swellV(p) / (2 * tr.half);                // progress per second, × the move's size below
+          if (tr.type === 'whip') {
+            const hf = (2 * Math.atan(Math.tan((main.camera.fov * Math.PI) / 360) * (W / H)));
+            const vf = (main.camera.fov * Math.PI) / 180;
+            const perFrame = (2 * WHIP_ANGLE * speed) / FPS;        // radians the lens turns in one frame
+            const len = Math.min(0.6, 1.25 * perFrame / (tr.dir === 'up' || tr.dir === 'down' ? vf : hf));
+            mixBlur = tr.dir === 'up' || tr.dir === 'down' ? [0, len] : [len, 0];
+          } else radial = Math.min(0.35, (0.55 * speed) / FPS * 2);
+        }
+        const s = main === wa ? sa : sb;
+        const text = captionFor(s, t, main); main.caption = () => text;
+        return core.renderFrame(main, t - s.from, { blur, mix: { world: other, t: other ? t - (other === wa ? sa : sb).from : 0, k, blur: mixBlur, radial, dip } });
       },
       /** The shot index and shot-local time at chapter time t (for checks and storyboards). */
       shotAt(t) { const i = shotAt(t); return { i, local: t - shots[i].from, shot: shots[i] }; },
@@ -191,7 +288,7 @@ export function film({ shots, words = [], caption } = {}) {
       timing() { return { duration }; },
       probeFrame() { return {}; },
       /** Dev and test aid (not used by the engine): framing problems and early moves over the whole film. */
-      audit(opts) { return auditShots(shots, worldFor, opts); },
+      audit(opts) { for (const w of built.values()) w.camMod = null; return auditShots(shots, (i) => { const w = worldFor(i); w.camMod = null; return w; }, opts); },
     };
   };
 }
