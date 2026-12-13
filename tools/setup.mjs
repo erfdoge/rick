@@ -62,6 +62,6 @@ if (/no WebGL2/.test(res.gpu)) { console.error('Chrome: no WebGL2 here. Update t
 const soft = isSoftware(res.gpu);
 fs.writeFileSync(path.join(KIT, '.setup.json'), JSON.stringify({ when: new Date().toISOString(), gpu: res.gpu, software: soft, cores: os.cpus().length, platform: process.platform }, null, 2) + '\n');
 console.log(soft
-  ? `Chrome: ok, drawing on the processor (${res.gpu}${noGpu() ? '; this machine has no graphics device' : ''}). Renders work, about 0.5 s per final frame on 4 cores: a one-minute Short takes 15 to 20 minutes.`
+  ? `Chrome: ok, drawing on the processor (${res.gpu}${noGpu() ? '; this machine has no graphics device' : ''}). Renders work, slower: 0.5 to 2.5 s per final frame on 4 cores, so a one-minute Short takes 15 to 80 minutes depending on its sets (previews about a quarter of that).`
   : `Chrome: ok, drawing on the graphics chip (${res.gpu}).`);
 console.log(`Setup done in ${Math.round((Date.now() - t0) / 1000)} s.`);
