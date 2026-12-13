@@ -465,6 +465,30 @@ function covered(world, card, point) {
   }
   return null;
 }
+/**
+ * Does this person's flat card pass through something solid (a table, a wall, a prop)? Rays run across the figure's
+ * body, in the card's own plane as drawn this frame, at hip, waist, chest and shoulder height, both ways; the first solid
+ * thing they cross is returned. A person must never go through anything.
+ */
+function clips(world, card) {
+  card.group.updateMatrixWorld(true);
+  const m = card.pivot ? card.pivot.matrixWorld : card.group.matrixWorld, a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
+  for (const h of [0.35, 0.6, 0.85, 1.1]) {
+    for (const [x0, x1] of [[-0.3, 0.3], [0.3, -0.3]]) {
+      a.set(x0, h, 0).applyMatrix4(m); b.set(x1, h, 0).applyMatrix4(m); d.copy(b).sub(a); const len = d.length();
+      _ray.set(a, d.normalize()); _ray.near = 0; _ray.far = len;
+      for (const hit of _ray.intersectObject(world.scene, true)) {
+        const o = hit.object, mat = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (!o.visible || o.isSprite || o.isLine || o.isPoints || o.isInstancedMesh || o.userData.seeThrough || o.name === 'card-shadow' || o.name === 'fist' || (mat && (mat.transparent || mat.visible === false || mat.colorWrite === false))) continue;
+        let card2 = false; for (let p = o; p; p = p.parent) if (p === card.group || world.cards.some((k) => k.group === p)) { card2 = true; break; }
+        if (card2) continue;
+        let named = o; while (named && !named.name && named.parent) named = named.parent;
+        return named?.name || 'something';
+      }
+    }
+  }
+  return null;
+}
 export function framing(world) {
   const cam = world.camera, out = [], heads = [];
   world.scene.updateMatrixWorld();
@@ -494,6 +518,8 @@ export function framing(world) {
     const chest = !face && !c.behind && c.group.position.y < 0.05 && by.front && by.y < 1 && by.x > 0 && by.x < 1 ? covered(world, c, c.group.position.clone().add(new THREE.Vector3(0, 0.9, 0))) : null;
     if (face) out.push({ name: c.name, issue: 'hidden', head, detail: `behind ${face}` });
     else if (chest) out.push({ name: c.name, issue: 'body-hidden', head, detail: `behind ${chest}` });
+    const through = clips(world, c);
+    if (through) out.push({ name: c.name, issue: 'clips', head, detail: `through ${through}` });
   }
   // text on screen (makePoster boards, anything with userData.readable): whole inside the frame, clear of the caption band
   const box = new THREE.Box3(), corners = Array.from({ length: 8 }, () => new THREE.Vector3());

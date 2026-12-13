@@ -99,7 +99,10 @@ flag may stand only when intended, noted in the storyboard. A problem over a few
 ## Physical sense (every shot)
 - People stand ON something: floor, step, platform top. **No chairs and no sitting**: flat cards cannot sit convincingly
   from every angle (the user rejected every attempt), so people stand at tables (`rest` pose: hands on the top), stand on
-  platforms, stand in rooms. A throne or chair may appear as an object nobody sits in. Nobody stands inside furniture.
+  platforms, stand in rooms. A throne or chair may appear as an object nobody sits in. **Nobody goes through anything**
+  (`clips` in the checks: the board casts rays across every figure's body and names what it passes through). Keep people
+  0.75 m clear of tables and big props, step them up onto platforms (stop at the edge, rise, then walk in), and set
+  `card.maxTilt` low for a person standing just in front of something under a steep, high camera.
 - Props sit in hands at hand height: a sheet or map hangs from the hands below the chin, never over a face; a cup at the
   chest; a lectern stops at the chest (about 0.8 m tall for these figures).
 - Movement is possible: a walk covers at most about 1.4 m/s; a person who must arrive by a word starts near enough.

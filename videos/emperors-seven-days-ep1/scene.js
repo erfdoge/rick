@@ -1,6 +1,6 @@
 // The Emperor's Seven Days, Episode 1: Who Makes the Decisions? 59 shots, each cut on a word (storyboard.md).
 // Sets, cast and on-screen text come from series/emperor (shared by all seven episodes).
-import { animateFx, Card, crowd, crumble, film, frameShot, keyedCamera, onWords, paintedTexture, ringOf, shotCam, unblock, wordAt, wordsIn, World } from 'cutout';
+import { aimSun, animateFx, Card, crowd, crumble, film, frameShot, keyedCamera, onWords, paintedTexture, ringOf, shotCam, unblock, wordAt, wordsIn, World } from 'cutout';
 import * as THREE from 'three';
 import { BANKER, CHILD, EXPERTS, POLITICIAN, POLITICIAN_2, SEAT_HOLDERS, townsfolk, YOU, YOU_CROWNED } from '/series/emperor/cast.js';
 import { L } from '/series/emperor/common.js';
@@ -152,7 +152,7 @@ const SHOTS = onWords(WORDS, [
     return [
       { word: 88, beat: 91, trans: 'whip-left', name: 'the smartest people', build(s) {
         const { w, cs } = work({ 0: 'determined', 1: 'smile', 4: 'smile' }, { 1: 'wave', 5: 'wave' });
-        w.cameraFn = shotCam(K([0, 6.2, 5.2], [0, 0.9, 0], 52), K([0.4, 3.4, 4.6], [0, 1.1, 0], 52), { at: 0.2, dur: (s.to - s.from) - 0.4, ease: 'inOut' });
+        w.cameraFn = shotCam(K([0, 4.6, 6.4], [0, 0.9, 0], 52), K([0.4, 3.4, 4.9], [0, 1.1, 0], 52), { at: 0.2, dur: (s.to - s.from) - 0.4, ease: 'inOut' });
         return w; } },
       { word: 94, beat: 97, name: 'arguing', build(s) {
         const { w, cs } = work({ 1: 'shout', 2: 'angry' }, { 1: 'point', 2: 'shrug' });
@@ -378,7 +378,7 @@ const SHOTS = onWords(WORDS, [
         const pf = platform(1.1, 0.45); w.scene.add(pf);
         const man = card(w, crowdLooks[0], [-0.45, 0, 3.4], { expr: 'smile' }), woman = card(w, { ...crowdLooks[3], id: 'woman', outfit: 'dress', body: '#c8553d', hair: 'long', hairColor: '#4a2a1a' }, [0.45, 0, 3.4], { expr: 'smile' });
         const t0 = at(269)(s);
-        for (const [c, x] of [[man, -0.38], [woman, 0.38]]) { walk(w, c, [[0, [x, 0, 3.4]], [t0, [x, 0, 3.4]], [t0 + 1.1, [x, 0, 0.9]], [t0 + 1.45, [x, 0.45, 0.2]]], { rest: 'stand' }); }
+        for (const [c, x] of [[man, -0.38], [woman, 0.38]]) { walk(w, c, [[0, [x, 0, 3.4]], [t0, [x, 0, 3.4]], [t0 + 0.95, [x, 0, 1.4]], [t0 + 1.1, [x, 0.5, 1.28]], [t0 + 1.22, [x, 0.45, 1.0]], [t0 + 1.45, [x, 0.45, 0.25]]], { rest: 'stand' }); }
         const spots = [lightRing(0.6, '#ffe39a'), lightRing(0.6, '#ffe39a')]; spots.forEach((r) => w.scene.add(r));
         w.onUpdate((t) => { spots.forEach((r, i) => { const c = i ? woman : man; r.position.set(c.group.position.x, c.group.position.y + 0.02, c.group.position.z); r.userData.set(ramp(t, t0 - 0.3, t0)); }); });
         w.focus = man;
@@ -393,7 +393,7 @@ const SHOTS = onWords(WORDS, [
         const a = card(w, crowdLooks[5], [-0.4, 0, 6.6], { expr: 'happy' }), b = card(w, { ...crowdLooks[8], id: 'woman2', outfit: 'dress', body: '#2f7f6f', hair: 'bun' }, [0.4, 0, 6.6], { expr: 'happy' });
         const t0 = at(285)(s), up = (t) => 0.1 + 0.9 * ramp(t, t0 - 0.2, t0 + 0.9);
         // they walk onto the low platform, which then rises with them standing on it
-        for (const [c, x] of [[a, -0.38], [b, 0.38]]) walk(w, c, [[0, [x, 0, 6.6]], [0.6, [x, 0, 6.6]], [2.5, [x, 0, 1.6]], [2.8, [x, 0.1, 0.4]]], { rest: 'stand' });
+        for (const [c, x] of [[a, -0.38], [b, 0.38]]) walk(w, c, [[0, [x, 0, 6.6]], [0.6, [x, 0, 6.6]], [2.45, [x, 0, 1.6]], [2.56, [x, 0.14, 1.5]], [2.8, [x, 0.1, 0.4]]], { rest: 'stand' });
         w.onUpdate((t) => { const h = up(t); pf.scale.set(1, h, 1); if (t > 2.8) for (const c of [a, b]) c.group.position.y = h; if (t > t0 + 0.9) for (const c of [a, b]) c.base.pose = 'cheer'; });
         const len = s.to - s.from;
         w.cameraFn = shotCam(K([0.2, 2.6, -4.6], [0, 1.0, 3.0], 52), K([0, 23, -20], [0, 0, 1.0], 56), { at: 2.3, dur: len - 2.4, ease: 'inOut' });
@@ -476,7 +476,10 @@ const SHOTS = onWords(WORDS, [
     const { w, V } = valley({ clear: 0.2, wetland: 0 });
     const len = s.to - s.from, tz = TOWN.z;
     const [vx, vy, vz] = V.pipe.valveAt.toArray();
-    const ns = [0, 1, 2].map((k) => card(w, crowdLooks[k + 3], [vx - 0.5 + k * 0.5, heightAt(vx - 0.5 + k * 0.5, vz - 0.6), vz - 0.6], { pose: 'push', expr: 'determined' }));
+    // one neighbour turns the valve wheel from beside the pipe (clear of it); two stand back watching
+    const ns = [[0, 1.05, 'push'], [-1.05, 1.6, 'stand'], [1.05, 1.5, 'stand']]   // the open side of the pipe, clear of the tanks
+     .map(([dx, dz, pose], k) => card(w, crowdLooks[k + 3], [vx + dx, heightAt(vx + dx, vz + dz), vz + dz], { pose, expr: 'determined' }));
+    ns.forEach((c) => { c.maxTilt = 0.12; });
     w.onUpdate((t) => { V.wetland.bloom(ramp(t, 0.2, len)); V.river.setClear(ramp(t, 0.3, len - 0.3) * 0.8 + 0.2); V.pipe.setFlow(1 - ramp(t, at(345)(s), at(345)(s) + 0.6)); V.pipe.valve.rotation.y = -ramp(t, 0.2, at(345)(s) + 0.4) * 6; V.pipe.setSmoke(t < at(345)(s) ? 1 : 0); });
     w.cameraFn = shotCam(K([riverX(tz) + 30, 26, tz + 26], [riverX(tz), 0, tz - 6], 58), K([riverX(tz) + 16, 9, tz + 15], [riverX(tz), 0.4, tz - 2], 56), { at: 0.1, dur: len - 0.2, ease: 'inOut' });
     return w; } },
@@ -529,9 +532,14 @@ const SHOTS = onWords(WORDS, [
 // the end card: the clear river at sunset, after the voice
 const END = 4.2, endFrom = SHOTS[SHOTS.length - 1].to;
 SHOTS.push({ from: endFrom, to: +(endFrom + END).toFixed(3), trans: 'dissolve', name: 'end card', build() {
-  const { w, V } = valley({ clear: 1, wetland: 1, sunset: true, factoryOn: false });
+  // a calm, bright river: clear water winding through green hills past the wetland, no factory, a slow glide downstream
+  const { w, V } = valley({ clear: 1, wetland: 1, factoryOn: false, border: false });
+  V.factory.visible = false; V.bankReeds.visible = false;
   const tz = TOWN.z;
-  w.cameraFn = shotCam(K([riverX(tz + 20) + 9, 5, tz + 30], [riverX(tz - 20), 1.5, tz - 30], 56), K([riverX(tz + 14) + 7, 4.4, tz + 22], [riverX(tz - 20), 1.4, tz - 30], 56), { at: 0, dur: END });
+  const A = [riverX(tz + 4) + 2, 14, tz + 4], B = [riverX(tz - 2) + 1.5, 12.5, tz - 2];
+  aimSun(V.sun, A, [riverX(tz - 30), 0, tz - 30], { az: 2.0, el: 0.8 });
+  w.cameraFn = shotCam(K(A, [riverX(tz - 30), 0.2, tz - 30], 54), K(B, [riverX(tz - 34), 0.2, tz - 34], 54), { at: 0, dur: END, ease: 'linear' });
+  unblock(w, V.wetland.groups, [riverX(tz - 6), 0.5, tz - 6], END, { near: 0.5, width: 2 });
   return w; } });
 
 // ---------------------------------------------------------------- on-screen text

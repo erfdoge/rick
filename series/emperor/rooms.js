@@ -95,7 +95,7 @@ export function buildWorkroom(world) {
   const lines = QUESTIONS.map((_, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 0.24), blendKeepAlpha(new THREE.MeshBasicMaterial({ color: i === 0 ? '#ffe39a' : '#bfe8ff', opacity: 0 }), true)); m.position.set(6.92, 2.9 + 1.25 - (215 + i * 112 - 15) / 1000 * 2.5, -1.0 + 0.05); m.rotation.y = -Math.PI / 2; s.add(m); return m; });
   const boardApi = { mesh: board, light: (i, k) => { lines[i].material.opacity = k * (i === 0 ? 0.55 : 0.3); }, check: (n) => { board.material.map = boardTex(n); board.material.needsUpdate = true; } };
   // the round table: wood, covered in sketches, a model river, mugs, pencils, a lamp
-  s.add(sh(new THREE.Mesh(merge([cyl(1.8, 1.8, 0.1, [0, 0.8, 0], 40), cyl(0.18, 0.3, 0.75, [0, 0.38, 0], 16), cyl(0.7, 0.7, 0.05, [0, 0.03, 0], 24)]), L('#ffffff', { map: woodTex('#7a4a2a') }))));
+  const tableMesh = sh(new THREE.Mesh(merge([cyl(1.8, 1.8, 0.1, [0, 0.8, 0], 40), cyl(0.18, 0.3, 0.75, [0, 0.38, 0], 16), cyl(0.7, 0.7, 0.05, [0, 0.03, 0], 24)]), L('#ffffff', { map: woodTex('#7a4a2a') }))); tableMesh.name = 'table'; s.add(tableMesh);
   for (let k = 0; k < 14; k++) { const a = R() * 6.28, r = 0.3 + R() * 1.2; s.add(new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.38).rotateX(-Math.PI / 2).rotateY(R() * 6.28).translate(Math.cos(a) * r, 0.852 + k * 0.0006, Math.sin(a) * r), L('#ffffff', { map: sketchTex(k + 1) }))); }
   const river = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5).rotateX(-Math.PI / 2).translate(-0.2, 0.86, 0.2), L('#ffffff', { map: paintedTexture('em-model-river', 256, 128, (x, w, h) => { x.fillStyle = '#6a9a4a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3d9fe0'; x.lineWidth = 16; x.beginPath(); x.moveTo(0, 70); x.bezierCurveTo(80, 20, 160, 110, 256, 50); x.stroke(); x.fillStyle = '#d8d0c0'; for (let k = 0; k < 6; k++) x.fillRect(150 + k * 14, 80, 10, 10); }, { repeat: false }) }));
   s.add(sh(river));
@@ -110,7 +110,7 @@ export function buildWorkroom(world) {
   s.add(beam([-6.6, 3.8, -1.5], 8, 2.2, '#dfeaff', 0.025));
   s.add(dustMotes([-5, 3, 0.8, 4, -3, 2], 160, 9));
   world.onUpdate((t) => { s.traverse((o) => { if (o.isPoints) o.userData.update?.(t); }); });
-  const seats = Array.from({ length: 9 }, (_, k) => { const a = -Math.PI / 2 + (k / 9) * Math.PI * 2; return [Math.cos(a) * 2.25, Math.sin(a) * 2.25]; });
+  const seats = Array.from({ length: 9 }, (_, k) => { const a = -Math.PI / 2 + (k / 9) * Math.PI * 2; return [Math.cos(a) * 2.55, Math.sin(a) * 2.55]; });   // 0.75 m clear of the 1.8 m table edge
   return { sun, board: boardApi, seats };
 }
 

@@ -639,7 +639,7 @@ export class Card {
     // fix round 3: a lens more than 14° above the head leans the card back (from the feet) so its face turns up to it, so high and top
     // angles show a whole person, not a squashed sliver
     const hy = p.y + CARD_M * 0.77, el = Math.atan2(_v.y - hy, Math.hypot(_v.x - p.x, _v.z - p.z));
-    const tilt = Math.max(0, el - 0.25);
+    const tilt = Math.min(this.maxTilt ?? Infinity, Math.max(0, el - 0.25));   // maxTilt: keep a card from leaning back into what stands behind it
     this.group.rotation.set(-tilt, Math.atan2(_v.x - p.x, _v.z - p.z), 0, 'YXZ');     // lean back: the face turns up to the lens
     // a seated card (seatFacing: the [x, z] way its chair faces) seen from the side draws its legs along the seat
     if (this.seatFacing) {

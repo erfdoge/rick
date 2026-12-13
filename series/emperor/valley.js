@@ -85,7 +85,7 @@ export function cup() {
  * Returns { sun, river: { setClear(k) }, pipe: { setFlow(k), valveAt }, wetland: { bloom(k) }, childAt, town, factory,
  * border, floating(maps) }.
  */
-export function buildValley(world, { clear = 0, wetland: wetLevel = 0, sunset = false, factoryOn = true } = {}) {
+export function buildValley(world, { clear = 0, wetland: wetLevel = 0, sunset = false, factoryOn = true, border = true } = {}) {
   const s = world.scene;
   s.add(sunset ? makeSky({ zenith: '#3b3c8a', horizon: '#ff9e6a' }) : makeSky({ zenith: '#2f6fd6', horizon: '#bfe0ff' }));
   s.fog = new THREE.FogExp2(sunset ? '#e8a080' : '#cfe6ff', 0.0055);
@@ -103,7 +103,7 @@ export function buildValley(world, { clear = 0, wetland: wetLevel = 0, sunset = 
   }
   tg.setAttribute('color', new THREE.BufferAttribute(col, 3)); tg.computeVertexNormals();
   const gt = grassTex(); gt.repeat.set(40, 40);
-  s.add(sh(new THREE.Mesh(tg, L('#ffffff', { map: gt, vertexColors: true })), false, true));
+  const terrain = sh(new THREE.Mesh(tg, L('#ffffff', { map: gt, vertexColors: true })), false, true); terrain.name = 'terrain'; s.add(terrain);
   // the river: a ribbon following the centre line, flowing; its colour goes from brown to clear
   const pts = [], uvs = [], idx = [];
   let row = 0;
@@ -122,7 +122,7 @@ export function buildValley(world, { clear = 0, wetland: wetLevel = 0, sunset = 
   // reeds and stones along the banks
   const R = rng(23), reedG = [], stoneG = [];
   for (let z = -120; z < 80; z += 0.9) for (const side of [-1, 1]) { if (R() < 0.45) continue; const x = riverX(z) + side * (riverW(z) / 2 + 0.3 + R() * 1.6); const y = heightAt(x, z); if (R() < 0.7) reedG.push(place(new THREE.ConeGeometry(0.06, 0.9 + R() * 0.8, 4), [x, y + 0.5, z], [(R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3])); else stoneG.push(place(new THREE.DodecahedronGeometry(0.18 + R() * 0.3, 0), [x, y + 0.05, z])); }
-  s.add(sh(new THREE.Mesh(merge(reedG), L('#5f8f3a'))), sh(new THREE.Mesh(merge(stoneG), L('#9a958d'))));
+  const bankReeds = sh(new THREE.Mesh(merge(reedG), L('#5f8f3a'))); bankReeds.name = 'bank-reeds'; s.add(bankReeds, sh(new THREE.Mesh(merge(stoneG), L('#9a958d'))));
   // trees: trunks and canopies, instanced, off the river and the pads
   const trunks = [], crowns = [], crownCols = [];
   for (let k = 0; k < 420; k++) {
@@ -136,20 +136,21 @@ export function buildValley(world, { clear = 0, wetland: wetLevel = 0, sunset = 
   const ti = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.26, 2, 7), L('#6b4a30'), trunks.length); trunks.forEach((m, i) => ti.setMatrixAt(i, m)); sh(ti); s.add(ti);
   const ci = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.5, 0), L('#ffffff', { flatShading: true }), crowns.length); crowns.forEach((m, i) => { ci.setMatrixAt(i, m); ci.setColorAt(i, crownCols[i]); }); sh(ci); s.add(ci);
   // the border: a dashed red line across the land, striped posts, buoys across the river, a barrier, two flags
+  const bg = new THREE.Group(); bg.name = 'border'; bg.visible = border; s.add(bg);
   const bz = BORDER_Z, dash = [], posts = [], stripes = [];
   for (let x = -110; x < 110; x += 1.6) { const y = heightAt(x, bz); if (Math.abs(x - riverX(bz)) < riverW(bz) / 2 + 0.4) continue; dash.push(box(0.9, 0.06, 0.32, [x, y + 0.04, bz])); }
   for (let x = -100; x < 100; x += 6) { const y = heightAt(x, bz); if (Math.abs(x - riverX(bz)) < riverW(bz) / 2 + 1) continue; posts.push(cyl(0.09, 0.09, 1.6, [x, y + 0.8, bz], 8)); for (const k of [0.3, 0.9, 1.5]) stripes.push(cyl(0.095, 0.095, 0.22, [x, y + k, bz], 8)); }
   for (let k = -3; k <= 3; k++) { const x = riverX(bz) + k * 0.9; stripes.push(place(new THREE.SphereGeometry(0.22, 10, 8), [x, WATER + 0.12, bz])); }
-  s.add(sh(new THREE.Mesh(merge(dash), L('#d01828', { emissive: '#600008', emissiveIntensity: 0.4 }))), sh(new THREE.Mesh(merge(posts), L('#f2f2f2'))), sh(new THREE.Mesh(merge(stripes), L('#d01828'))));
+  bg.add(sh(new THREE.Mesh(merge(dash), L('#d01828', { emissive: '#600008', emissiveIntensity: 0.4 }))), sh(new THREE.Mesh(merge(posts), L('#f2f2f2'))), sh(new THREE.Mesh(merge(stripes), L('#d01828'))));
   const gx = riverX(bz) + 13, gy = heightAt(gx, bz);
-  s.add(sh(new THREE.Mesh(merge([box(0.3, 1.3, 0.3, [gx - 3, gy + 0.65, bz]), box(1.6, 2.4, 1.6, [gx + 3.4, gy + 1.2, bz + 0.4])]), L('#d8d2c4'))));
-  const bar = sh(new THREE.Mesh(box(5.6, 0.16, 0.16, [gx - 0.2, gy + 1.15, bz]), L('#f2f2f2'))); s.add(bar);
-  s.add(sh(new THREE.Mesh(merge([box(0.8, 0.17, 0.17, [gx - 2, gy + 1.15, bz]), box(0.8, 0.17, 0.17, [gx - 0.2, gy + 1.15, bz]), box(0.8, 0.17, 0.17, [gx + 1.6, gy + 1.15, bz])]), L('#d01828'))));
+  bg.add(sh(new THREE.Mesh(merge([box(0.3, 1.3, 0.3, [gx - 3, gy + 0.65, bz]), box(1.6, 2.4, 1.6, [gx + 3.4, gy + 1.2, bz + 0.4])]), L('#d8d2c4'))));
+  const bar = sh(new THREE.Mesh(box(5.6, 0.16, 0.16, [gx - 0.2, gy + 1.15, bz]), L('#f2f2f2'))); bg.add(bar);
+  bg.add(sh(new THREE.Mesh(merge([box(0.8, 0.17, 0.17, [gx - 2, gy + 1.15, bz]), box(0.8, 0.17, 0.17, [gx - 0.2, gy + 1.15, bz]), box(0.8, 0.17, 0.17, [gx + 1.6, gy + 1.15, bz])]), L('#d01828'))));
   const flagTex = (a, b) => paintedTexture(`em-flag-${a}-${b}`, 128, 80, (x, w, h) => { x.fillStyle = a; x.fillRect(0, 0, w, h); x.fillStyle = b; x.fillRect(0, h / 3, w, h / 3); x.beginPath(); x.arc(w * 0.28, h / 2, h * 0.2, 0, Math.PI * 2); x.fillStyle = '#f2f2f2'; x.fill(); }, { repeat: false });
   const flags = [];
   for (const [dz, a, b] of [[-1.2, '#1f5fb0', '#f2c230'], [1.2, '#c8102e', '#f2f2f2']]) {
-    const fx = gx - 4.5, fy = heightAt(fx, bz + dz); s.add(sh(new THREE.Mesh(cyl(0.05, 0.05, 5, [fx, fy + 2.5, bz + dz], 8), L('#cfcfcf'))));
-    const fg = new THREE.PlaneGeometry(1.6, 1.0, 8, 1).translate(0.8, 0, 0); const f = new THREE.Mesh(fg, L('#ffffff', { map: flagTex(a, b), side: THREE.DoubleSide })); f.position.set(fx, fy + 4.4, bz + dz); s.add(f); flags.push(f);
+    const fx = gx - 4.5, fy = heightAt(fx, bz + dz); bg.add(sh(new THREE.Mesh(cyl(0.05, 0.05, 5, [fx, fy + 2.5, bz + dz], 8), L('#cfcfcf'))));
+    const fg = new THREE.PlaneGeometry(1.6, 1.0, 8, 1).translate(0.8, 0, 0); const f = new THREE.Mesh(fg, L('#ffffff', { map: flagTex(a, b), side: THREE.DoubleSide })); f.position.set(fx, fy + 4.4, bz + dz); bg.add(f); flags.push(f);
   }
   // the factory upstream: a brick hall with a saw-tooth roof, two banded chimneys, tanks, pipes, the waste pipe to the river
   const fz = FACTORY.z, fx0 = riverX(fz) - 20, fy0 = heightAt(fx0, fz);
@@ -159,12 +160,13 @@ export function buildValley(world, { clear = 0, wetland: wetLevel = 0, sunset = 
   const saw = []; for (let k = 0; k < 5; k++) { const sh2 = new THREE.Shape(); sh2.moveTo(0, 0); sh2.lineTo(3.6, 0); sh2.lineTo(0, 2); sh2.closePath(); saw.push(new THREE.ExtrudeGeometry(sh2, { depth: 11, bevelEnabled: false }).translate(-9 + k * 3.6, 8, -5.5)); }
   factory.add(sh(new THREE.Mesh(merge(saw), L('#5a5f6a'))));
   for (const cx of [-5, 3]) { factory.add(sh(new THREE.Mesh(cyl(0.9, 1.1, 20, [cx, 10, -3], 16), L('#d8d0c4')))); for (const k of [14, 17.5]) factory.add(sh(new THREE.Mesh(cyl(0.95, 0.95, 1.2, [cx, k, -3], 16), L('#c8302e')))); }
-  for (const tx of [12, 15.5]) factory.add(sh(new THREE.Mesh(merge([cyl(1.6, 1.6, 5, [tx, 2.5, 2], 18), place(new THREE.SphereGeometry(1.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), [tx, 5, 2])]), L('#c9ced8'))));
+  for (const tx of [12, 15.5]) { const tank = sh(new THREE.Mesh(merge([cyl(1.6, 1.6, 5, [tx, 2.5, 2], 18), place(new THREE.SphereGeometry(1.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), [tx, 5, 2])]), L('#c9ced8'))); tank.name = 'tank'; factory.add(tank); }
   const smoke = []; for (const cx of [-5, 3]) { const p = puffCloud({ at: [fx0 + cx, fy0 + 21, fz - 3], r: 3, h: 14, n: 26, size: 2.2, color: '#9a9aa2', shade: '#6a6a72', keys: [[0, factoryOn ? 1 : 0]], seed: cx + 9 }); s.add(p); smoke.push(p); }
   // the waste pipe: from the factory wall to the bank, gushing brown sludge into the river
   const bankX = riverX(fz) - riverW(fz) / 2 - 0.4, pipeY = heightAt(bankX, fz) + 0.9;
   s.add(sh(new THREE.Mesh(merge([cyl(0.45, 0.45, bankX - (fx0 + 9), [(bankX + fx0 + 9) / 2, pipeY, fz + 3], 16, [0, 0, Math.PI / 2]), place(new THREE.TorusGeometry(0.55, 0.12, 8, 20), [bankX - 0.1, pipeY, fz + 3], [0, Math.PI / 2, 0])]), L('#7a8088'))));
-  const valve = new THREE.Group(); valve.position.set(bankX - 3, pipeY + 0.7, fz + 3);
+  s.children[s.children.length - 1].name = 'waste pipe';
+  const valve = new THREE.Group(); valve.name = 'valve'; valve.position.set(bankX - 3, pipeY + 0.7, fz + 3);
   valve.add(sh(new THREE.Mesh(merge([place(new THREE.TorusGeometry(0.4, 0.06, 8, 20), [0, 0, 0], [Math.PI / 2, 0, 0]), box(0.8, 0.06, 0.06), box(0.06, 0.06, 0.8), cyl(0.06, 0.06, 0.7, [0, -0.35, 0], 8)]), L('#c8302e')))); s.add(valve);
   const sludgeM = L('#5a3e1c', { emissive: '#1a1008', emissiveIntensity: 0.3 });
   const sludge = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.6, pipeY - WATER, 12, 1, true).translate(0, -(pipeY - WATER) / 2, 0), sludgeM); sludge.position.set(bankX + 0.35, pipeY, fz + 3); s.add(sludge);
@@ -210,5 +212,5 @@ export function buildValley(world, { clear = 0, wetland: wetLevel = 0, sunset = 
     world.onUpdate((t) => { halves.forEach((m, k) => { const z = z0 + Math.max(0, t - t0) * v * (k ? 0.92 : 1.05) + k * 1.4, x = riverX(z) + (k ? 1.1 : -1.0) + 0.3 * Math.sin(t * 0.7 + k); m.position.set(x, WATER + 0.04 + 0.02 * Math.sin(t * 2 + k), z); m.rotation.set(0.04 * Math.sin(t * 1.3 + k), t * 0.15 * (k ? 1 : -1) + k, 0.04 * Math.cos(t * 1.1 + k)); }); });
     return halves;
   };
-  return { sun, river: { setClear, mesh: river }, pipe, wetland, childAt, town, factory, border: { z: bz, gateAt: [gx, gy, bz] }, floating, heightAt };
+  return { sun, river: { setClear, mesh: river }, pipe, wetland, childAt, town, factory, border: { z: bz, gateAt: [gx, gy, bz], group: bg }, bankReeds, floating, heightAt };
 }
