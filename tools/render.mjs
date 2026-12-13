@@ -53,7 +53,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/page.html') fp = path.join(KIT, 'tools', 'page.html');
   else if (p.startsWith('/three/')) fp = path.join(THREE_DIR, p.slice(7));
   else if (p.startsWith('/models/') && fs.existsSync(path.join(VIDEO, p))) fp = path.join(VIDEO, p);   // a Short's own models first
-  else if (/^\/(kit|fonts|models)\//.test(p)) fp = path.join(KIT, p);
+  else if (/^\/(kit|fonts|models|series)\//.test(p)) fp = path.join(KIT, p);   // series/: assets shared by a series' episodes
   else if (p.startsWith('/video/')) fp = path.join(VIDEO, p.slice(7));
   if (!fp || (!fp.startsWith(KIT) && !fp.startsWith(VIDEO)) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) { res.statusCode = 404; res.end('not found'); return; }
   res.setHeader('content-type', mime[path.extname(fp)] || 'application/octet-stream');

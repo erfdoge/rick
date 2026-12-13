@@ -23,6 +23,8 @@ export const LIT = {
     // part 3: the contact patch under a card's feet (metres wide × deep, darkness)
     contactW: 0.8, contactD: 0.45, contactK: 0.5 },
   interiorCard: { key: '#fff1dc', shadow: '#e6d8e6' },
+  // detailed figures (the illustrated house style): soft, bright shade and a gentle linear ramp, so white heads stay clean
+  figure: { shadowLum: 0.82, rampLo: 0.0, rampHi: 1.0, rimAmt: 0.12 },
   nightCard: { key: '#c9d6ff', shadow: '#7f8fd6', shadowLum: 0.8 },
   // sets: a stronger sun, less sky fill, a cool fill from the far side (no shadow), as the Blender world does
   daylight: { sunK: 1.45, hemiK: 0.25, hemiSky: '#2a4cff', hemiGround: '#2a1c18', fill: '#7f9cff', fillK: 0.2,
@@ -125,6 +127,8 @@ export function shadeCard(card, sunDir, sunColor, grade, shadowCam) {
     shadow = srgb(C.shadow);
   }
   const mx = Math.max(key.r, key.g, key.b); if (mx > 1) key.multiplyScalar(1 / mx);
+  const fig = card.cfg?.style === 'detailed' ? LIT.figure : null;
+  if (fig) { sl = Math.max(sl, fig.shadowLum); u.ramp.value.set(fig.rampLo, fig.rampHi); u.rimAmt.value = fig.rimAmt; }
   shadow.multiplyScalar((sl * lum(key)) / Math.max(1e-3, lum(shadow)));
   u.keyCol.value.copy(key); u.shadowCol.value.copy(shadow);
   // the shadow proxy faces the sun across the ground (a full silhouette whatever way the card is turned) and sits a little

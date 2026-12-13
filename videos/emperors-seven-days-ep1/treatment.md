@@ -24,13 +24,14 @@ float away downstream past a new wetland.
   platforms, the lottery drum, the calendar, the two pyramids.
 - **The Clock** (top of the frame, only at key beats): white digits on black glass, **DAY 1 OF 7** above it. It stutters
   and glitches in the fear campaign, goes red under ten minutes, hits 00:00:00 at the end.
-- **Colour story** (settings and light, never people: every character keeps their own clothes): the villains' world is
-  black and gold with venom-green snake eyes; the AI chair is cold white with amber letters; the hopeful places (the
-  river, the light in the Diorama) are water blue. The crown's glow changes from gold to water blue when you turn your
-  back on the throne: the series' signal that you chose the people.
+- **Colour story** (settings and light only; nothing changes colour): the villains' world is black and gold with
+  venom-green snake eyes; the AI chair is cold white with amber letters; the hopeful places (the river, the light in the
+  Diorama) are water blue. The crown is gold throughout.
+- **Look:** detailed 2D figures (clothes with sleeves and trousers, hands, shoes, hairstyles, varied skin tones,
+  costume details) in a densely detailed 3D world; smooth, unhurried camera moves.
 
 ## Cast
-- **YOU:** an ordinary person: teal hoodie, jeans-blue legs, short tuft of hair, a glowing crown from Scene 2 on. Often
+- **YOU:** an ordinary person: teal hoodie, jeans, trainers, short hair, a glowing gold crown from Scene 2 on. Often
   seen from behind, over your shoulder, so the viewer stands where you stand; turned to face us for every decision.
 - **The Seven Seat Holders** (snake eyes glowing venom green at all times, a slow menacing sway):
   Politician (navy suit, red-white-blue sash, slicked parting, huge grin), Banker (charcoal pinstripe, gold tie, top
@@ -53,7 +54,7 @@ float away downstream past a new wetland.
    "From it, you could control the entire world": orbit round the chair, the hall reflected in its glow. "They are
    waiting for you to sit": all seven heads turn to camera together, eyes flaring.
 4. **The Choice (0:34 to 0:36):** close on YOU, still. Then YOU turn your back on the table (we see your face, the
-   throne glowing behind you); the crown's glow turns from gold to water blue. Reverse: the seven grins drop.
+   throne glowing behind you). Reverse: the seven grins drop.
 5. **Seven Questions (0:36 to 0:50):** whip to the Workroom. Fast montage of the experts arguing, sketching, crossing out,
    one per word-beat, YOU at the centre. "Seven questions": the Board lights line by line; clock 16:51:27. "Today's
    question: Who makes the decisions?": push in until Day 1's line fills the frame, glowing brightest.
@@ -86,7 +87,7 @@ float away downstream past a new wetland.
     Clock 00:00:00, Day 1 gets its checkmark. Six snake-eyed stares. The Eighth Chair pulses a notch brighter. The
     Banker leans into the light rolling a gold coin across his knuckles: "Cute. But they'll never give up their money."
     "You have six days left."
-13. **End card (2:29 to 2:33):** the clear river under the crown's blue glow; **Join the Evolution at Hydropunk.org**.
+13. **End card (2:29 to 2:33):** the clear river at sunset; **Join the Evolution at Hydropunk.org**.
 
 ## Flow
 The Hall is dark, heavy, slow (pushes, orbits, low angles); the Valley and the Diorama are bright, open, faster

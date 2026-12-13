@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { contactShadow } from './geom.js';
 import { PALETTE } from './palette.js';
 import { LIT, litCardMaterial, look, shadeCard } from './light.js';
+import { drawFigure } from './figure.js';
+import { blendKeepAlpha } from './core.js';
 
 export const CARD_W = 512, CARD_H = 1024, CARD_M = 1.75;          // texture px, card height in metres
 const HEAD_D = 0.38 * CARD_H, R = HEAD_D / 2, CX = CARD_W / 2, CY = 40 + R;
@@ -99,6 +101,16 @@ export const EXPRESSIONS = {
   angry: { eyes: 'oval', brow: [0.55, -6], mouth: 'gritted' },
   stunned: { eyes: 'wide', brow: [-0.35, 12], mouth: 'o', dazed: true },
   blink: { eyes: 'closed', brow: [0, 0], mouth: 'smirk' },
+  grin: { eyes: 'oval', brow: [-0.12, 8], mouth: 'bigGrin' },     // a wide toothy grin, eyes open (detailed style)
+  smile: { eyes: 'oval', brow: [-0.08, 4], mouth: 'grin' },
+  worried: { eyes: 'oval', brow: [-0.45, 10], mouth: 'o' },
+  laugh: { eyes: 'arc', brow: [-0.2, 10], mouth: 'bigGrin', tears: true },        // crying with laughter
+  unimpressed: { eyes: 'half', brow: [0.15, -2], mouth: 'frown' },
+  nervous: { eyes: 'wide', brow: [-0.4, 12], mouth: 'wobble', sweat: true },
+  sad: { eyes: 'oval', brow: [-0.5, 8], mouth: 'frown' },
+  cry: { eyes: 'closed', brow: [-0.5, 8], mouth: 'frown', tears: true },
+  sly: { eyes: 'half', brow: [0.25, 0], mouth: 'smirk' },
+  determined: { eyes: 'oval', brow: [0.3, -4], mouth: 'flat' },
 };
 
 /**
@@ -405,21 +417,37 @@ function normalFromAlpha(alpha, w, h, radius = LIT.card.dome, strength = LIT.car
 
 // ---------------------------------------------------------------- textures (cached)
 const texCache = new Map();
+/** The skeleton the detailed style draws on (figure.js), so poses, hands and props line up with the cutout style. */
+const SKELETON = { CX, CY, R, BODY_TOP, BODY_BOT, ARMS, LEGS, EXPRESSIONS, headPath, mirror: (p) => [CARD_W - p[0], p[1]] };
+/** Detailed figures draw at 1.5× the cutout's resolution (768 × 1536), sharp enough for close-ups. */
+export const FIG_SCALE = 1.5;
 export function cardTextures(cfg, pose, expr, marks = {}) {
-  const key = `${cfg.id}|${pose}|${expr}|${marks.soot ? 1 : 0}${marks.singed ? 1 : 0}|${marks.turn ?? cfg.turn ?? 0.4}`;
+  const detailed = cfg.style === 'detailed', k = detailed ? FIG_SCALE : 1;
+  const key = `${cfg.id}|${cfg.style || 'cutout'}|${pose}|${expr}|${marks.soot ? 1 : 0}${marks.singed ? 1 : 0}${marks.back ? 'b' : ''}${marks.stone ? `s${marks.stone}` : ''}|${marks.turn ?? cfg.turn ?? 0.4}`;
   if (texCache.has(key)) return texCache.get(key);
-  const c = document.createElement('canvas'); c.width = CARD_W; c.height = CARD_H;
+  const w = Math.round(CARD_W * k), h = Math.round(CARD_H * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  drawCard(ctx, cfg, pose, expr, marks);
+  if (detailed) { ctx.scale(k, k); drawFigure(ctx, SKELETON, cfg, pose, expr, marks); ctx.setTransform(1, 0, 0, 1, 0, 0); }
+  else drawCard(ctx, cfg, pose, expr, marks);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const img = ctx.getImageData(0, 0, CARD_W, CARD_H).data, alpha = new Uint8Array(CARD_W * CARD_H);
+  // the puffy normal map from the alpha, at the cutout's resolution (it is smooth: more pixels add nothing)
+  let alphaSrc = ctx, nw = w, nh = h;
+  if (detailed) { const sc = document.createElement('canvas'); sc.width = CARD_W; sc.height = CARD_H; sc.getContext('2d').drawImage(c, 0, 0, CARD_W, CARD_H); alphaSrc = sc.getContext('2d', { willReadFrequently: true }); nw = CARD_W; nh = CARD_H; }
+  const img = alphaSrc.getImageData(0, 0, nw, nh).data, alpha = new Uint8Array(nw * nh);
   for (let i = 0; i < alpha.length; i++) alpha[i] = img[i * 4 + 3];
-  const nc = document.createElement('canvas'); nc.width = CARD_W; nc.height = CARD_H;
-  nc.getContext('2d').putImageData(new ImageData(normalFromAlpha(alpha, CARD_W, CARD_H), CARD_W, CARD_H), 0, 0);
+  const nc = document.createElement('canvas'); nc.width = nw; nc.height = nh;
+  nc.getContext('2d').putImageData(new ImageData(normalFromAlpha(alpha, nw, nh), nw, nh), 0, 0);
   const normalMap = new THREE.CanvasTexture(nc); normalMap.colorSpace = THREE.NoColorSpace;
   const v = { map, normalMap };
   texCache.set(key, v);
   return v;
+}
+
+/** Where a figure's eyes sit on its card, in card metres from the foot centre ([x, y] each), for the snake-eye glow. */
+export function eyePoints(cfg, marks = {}) {
+  const turn = marks.turn ?? cfg.turn ?? 0.3, fx = CX + turn * R * 0.12, ey = CY - R * 0.02;
+  return [-1, 1].map((s) => toM([fx + s * R * 0.31, ey]));
 }
 
 // ---------------------------------------------------------------- fists (drawn hands closing over a held prop)
@@ -433,6 +461,16 @@ function fistMesh() {
     fistMat = new THREE.MeshLambertMaterial({ map, alphaTest: 0.5, emissive: new THREE.Color().setRGB(0.35, 0.35, 0.35), emissiveMap: map });
   }
   const m = new THREE.Mesh(fistGeo, fistMat); m.name = 'fist'; m.castShadow = true; return m;
+}
+
+let _glowTex = null;
+/** A soft round glow (white centre to clear edge), shared by every eye glow. */
+function glowTexture() {
+  if (_glowTex) return _glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.7)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  _glowTex = new THREE.CanvasTexture(c); return _glowTex;
 }
 
 // ---------------------------------------------------------------- the card object
@@ -474,6 +512,14 @@ export class Card {
     this.blinks = true;              // blinks every 2.6–4.4 s (seeded from the name), never while the eyes are shut or smiling
     this.talkSpans = [];             // [[start, end], …] shot-local: the mouth moves on these words (card.talk)
     this.pop = 0.075;                // squash-and-stretch on each pose or face swap (0 for none)
+    if (cfg.eyes === 'snake') {
+      // snake eyes glow at all times: two soft additive glows over the painted eyes (they bloom); card.eyeGlow scales them
+      this.blinks = false; this.eyeGlow = 1;
+      this.glowEyes = [0, 1].map(() => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.075), blendKeepAlpha(new THREE.MeshBasicMaterial({ map: glowTexture(), color: new THREE.Color(cfg.eyeGlowColor || '#8dff3a').multiplyScalar(1.5), fog: false }), true));
+        m.renderOrder = 3; m.name = 'eye-glow'; this.pivot.add(m); return m;
+      });
+    }
     this.set(pose, expr, marks);
   }
   set(pose, expr, marks = this.marks || {}) {
@@ -482,6 +528,10 @@ export class Card {
     const { map, normalMap } = cardTextures(this.cfg, pose, expr, marks);
     if (this.lit) { this.mat.uniforms.map.value = map; this.mat.uniforms.normalMap.value = normalMap; } else { this.mat.map = map; this.mat.emissiveMap = map; this.mat.normalMap = normalMap; }
     this.depthMat.map = map; if (this.proxyMat) { this.proxyMat.map = map; this.proxyMat.needsUpdate = true; }
+    if (this.glowEyes) {
+      const pts = eyePoints(this.cfg, marks), shut = /blink|closed/.test(expr) || (EXPRESSIONS[expr]?.eyes === 'closed');
+      this.glowEyes.forEach((g, i) => { g.position.set(pts[i][0], pts[i][1], 0.012); g.userData.off = !!(marks.back || marks.stone || shut); });
+    }
     this.mat.needsUpdate = true; this.depthMat.needsUpdate = true;
     return this;
   }
@@ -555,6 +605,7 @@ export class Card {
     let sy = 1;
     if (this.pop && ts > 0 && t - ts < 0.24) { const u = (t - ts) / 0.24; sy = 1 - this.pop * Math.sin(u * 2 * Math.PI) * (1 - u) ** 1.5; }
     this.pivot.scale.set(1 / Math.sqrt(sy), sy, 1);
+    if (this.glowEyes) { const k = (this.eyeGlow ?? 1) * (0.85 + 0.15 * Math.sin(t * 2.3 + ph * 3)); for (const g of this.glowEyes) { g.visible = !g.userData.off && k > 0.01; g.material.opacity = Math.min(1, 0.7 * k); g.scale.setScalar(0.85 + 0.25 * k); } }
   }
   /** Turn about Y only, toward the camera. */
   face(camera) {
