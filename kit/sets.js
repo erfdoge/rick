@@ -210,6 +210,7 @@ export function makePoster({ lines = [['NOTICE', PALETTE.ink, 90]], bg = '#fff6e
   }, { repeat: false });
   const g = new THREE.Group(); g.name = 'poster';
   const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lam('#ffffff', { map: tex, side: THREE.DoubleSide }));
+  board.userData.readable = lines.map((l) => l[0]).join(' ');     // the audit checks text stays whole in frame and clear of the caption
   board.position.set(0, post ? 1.15 + h / 2 : 0, post ? 0.07 : 0.01); board.castShadow = true; g.add(board);
   if (post) g.add(shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.2 + h, 0.09).translate(0, (1.2 + h) / 2, 0), lam(PALETTE.fence))));
   return g;

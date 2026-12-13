@@ -4,3 +4,5 @@ node_modules/
 .setup.json
 videos/*/out/
 *.raw
+videos/_test/
+dist/

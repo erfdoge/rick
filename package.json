@@ -1,11 +1,12 @@
 {
-  "name": "3d-cutout-shorts-threejs",
-  "version": "1.0.0",
+  "name": "cutout-shorts",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Animated story Shorts: flat card characters in a code-built 3D world, rendered with three.js to a 1080x1920 mp4.",
+  "description": "Script + narration in, a vertical animated Short out: flat cutout characters in a code-built 3D world, rendered with three.js to a 1080x1920 mp4.",
   "scripts": {
     "setup": "node tools/setup.mjs",
+    "narration": "node tools/narration.mjs",
     "render": "node tools/render.mjs"
   },
   "dependencies": {

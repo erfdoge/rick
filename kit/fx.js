@@ -167,6 +167,7 @@ export function falling({ from = [0, 10, 0], t0 = 0, every = 0.08, n = 40, size 
 export function bubbles({ box = [-1, 1, 0, 2, -0.3, 0.3], n = 40, size = 0.05, speed = 0.6, seed = 9 } = {}) {
   const [x0, x1, y0, y1, z0, z1] = box, R = rng(seed);
   const m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), glow(new THREE.MeshLambertMaterial({ color: '#e8f8ff', emissive: '#bfe9ff', emissiveIntensity: 0.4 }), 0.3), n);
+  m.userData.seeThrough = true;
   m.name = 'bubbles';
   const P = Array.from({ length: n }, () => ({ x: x0 + R() * (x1 - x0), z: z0 + R() * (z1 - z0), o: R(), s: 0.5 + R(), w: R() * 6 }));
   const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();

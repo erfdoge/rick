@@ -414,7 +414,9 @@ const toScreen = (v, cam) => { v.project(cam); return { x: (v.x + 1) / 2, y: (1 
  *  'small'     every visible head is under 10 % of the frame height (only shots meant to be wide may);
  *  'hidden'    something other than the card (a wheel, a wall, another card) covers its face;
  *  'body-hidden' the same over its chest (a truck wheel over the body), unless `card.behind` is set;
- *  'no-person' no head anywhere in the frame (every shot needs a person: auditShots reports it once per shot).
+ *  'no-person' no head anywhere in the frame (every shot needs a person: auditShots reports it once per shot);
+ *  'text-cut'  a sign or poster (userData.readable) partly outside the frame, so its words are cut;
+ *  'text-in-band' a sign's words under the caption band.
  * Returns [{ name, issue, head: { top, bottom, left, right } }] (fractions of the frame).
  */
 const _ray = new THREE.Raycaster();
@@ -423,7 +425,7 @@ function covered(world, card, point) {
   _ray.set(o, dir.normalize()); _ray.near = 0.05; _ray.far = dist - 0.08; _ray.camera = cam;
   for (const hit of _ray.intersectObject(world.scene, true)) {
     const m = hit.object, mat = Array.isArray(m.material) ? m.material[0] : m.material;
-    if (!m.visible || m.isSprite || m.isLine || m.isPoints || (mat && (mat.transparent || mat.visible === false))) continue;
+    if (!m.visible || m.isSprite || m.isLine || m.isPoints || m.userData.seeThrough || (mat && (mat.transparent || mat.visible === false))) continue;   // seeThrough: chain link, bubbles
     let own = false; for (let p = m; p; p = p.parent) if (p === card.group) { own = true; break; }
     if (own) continue;
     return m.name || m.parent?.name || 'something';
@@ -450,7 +452,8 @@ export function framing(world) {
       const bl = toScreen(body.clone().addScaledVector(right, -0.3), cam), br = toScreen(body.clone().addScaledVector(right, 0.3), cam);
       if (bl.front && br.front && b.y < 0.98 && (bl.x < 0 || br.x > 1)) out.push({ name: c.name, issue: 'body-cut', head });
     }
-    if (head.bottom > 0.64 && head.top < 0.77 && head.right > 0.15 && head.left < 0.85) out.push({ name: c.name, issue: 'in-band', head });
+    // a face under the caption band (tiny far figures, under 3.5 % of the frame height, are not faces anyone reads)
+    if (head.bottom - head.top >= 0.035 && head.bottom > 0.64 && head.top < 0.77 && head.right > 0.15 && head.left < 0.85) out.push({ name: c.name, issue: 'in-band', head });
     const by = toScreen(c.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)), cam);
     // the face must be clear; the chest too, unless the card stands above the ground (seated in a cab, behind the dash)
     // or the shot set `card.behind = true` (deliberately half behind a counter or a hood)
@@ -459,6 +462,21 @@ export function framing(world) {
     if (face) out.push({ name: c.name, issue: 'hidden', head, detail: `behind ${face}` });
     else if (chest) out.push({ name: c.name, issue: 'body-hidden', head, detail: `behind ${chest}` });
   }
+  // text on screen (makePoster boards, anything with userData.readable): whole inside the frame, clear of the caption band
+  const box = new THREE.Box3(), corners = Array.from({ length: 8 }, () => new THREE.Vector3());
+  world.scene.traverse((o) => {
+    if (!o.userData.readable || !o.visible) return;
+    for (let p = o; p; p = p.parent) if (!p.visible) return;
+    box.setFromObject(o);
+    let i = 0; for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners[i++].set(x, y, z);
+    const pts = corners.map((c) => toScreen(c.clone(), cam));
+    if (pts.some((q) => !q.front)) return;
+    const x0 = Math.min(...pts.map((q) => q.x)), x1 = Math.max(...pts.map((q) => q.x)), y0 = Math.min(...pts.map((q) => q.y)), y1 = Math.max(...pts.map((q) => q.y));
+    if (x1 < 0 || x0 > 1 || y1 < 0 || y0 > 1 || (x1 - x0) * (y1 - y0) < 0.004) return;     // off screen or too small to matter
+    const name = String(o.userData.readable).slice(0, 24);
+    if (x0 < -0.01 || x1 > 1.01 || y0 < -0.01 || y1 > 1.01) out.push({ name, issue: 'text-cut', head: { top: y0, bottom: y1, left: x0, right: x1 } });
+    else if (y1 > 0.66 && y0 < 0.75 && x1 > 0.2 && x0 < 0.8) out.push({ name, issue: 'text-in-band', head: { top: y0, bottom: y1, left: x0, right: x1 } });
+  });
   if (heads.length && heads.every((h) => h.bottom - h.top < 0.1)) out.push({ name: '*', issue: 'small', head: heads[0] });
   if (!heads.length) out.push({ name: '*', issue: 'no-person' });
   return out;

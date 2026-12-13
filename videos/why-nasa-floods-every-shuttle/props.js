@@ -159,6 +159,7 @@ export function chainFence(len = 40) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(len, 3).translate(0, 1.5, 0), L('#ffffff', { map: tex, alphaTest: 0.4, side: THREE.DoubleSide }));
   mesh.castShadow = true; mesh.receiveShadow = true;
   mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ map: tex, alphaTest: 0.4 });
+  mesh.userData.seeThrough = true;                  // faces seen through the links still read
   g.add(mesh);
   const posts = [];
   for (let x = -len / 2; x <= len / 2 + 1e-3; x += 3) posts.push(new THREE.CylinderGeometry(0.06, 0.06, 3.1, 8).translate(x, 1.55, 0));

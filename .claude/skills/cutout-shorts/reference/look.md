@@ -58,3 +58,10 @@ bright pixel plus the emissive glow.
 | night | +0.45 | 1.04 | 1.06 | 0.8 / 0.5 | ×(0.95, 0.98, 1.06) / +(0, 0.004, 0.016) |
 
 Sky (`#0336c4` zenith, `#4f8fe6` horizon) and haze (`FogExp2`, `#9cc3f0`) come from `kit/palette.js` and each set.
+
+## Depth of field and finish (`kit/core.js`)
+Depth of field from the last sub-frame's depth: blur = `aperture` × |1/focus − 1/z| pixels (default aperture 36,
+capped at 22 px), gathered at half resolution with 48 taps on a golden spiral; a tap counts only when its own blur
+reaches back to the centre, so sharp things never smear over a soft background. Focus defaults to the biggest face on
+screen. After the grade, the finish pass applies the transition blend (crossfade, whip blur along the pan, zoom blur
+for push and pull, dip to a colour), a vignette (0.22) and film grain (0.035, less in highlights), then the caption.
