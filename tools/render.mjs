@@ -231,7 +231,8 @@ if (has('board') || has('stills')) {
     while (pending.has(next)) { const b = pending.get(next); pending.delete(next); next += step; done += step; await write(b); if (step === 2 && next - 1 <= f1) await write(b); }
     if (Date.now() - last > 10000) { last = Date.now(); const el = (Date.now() - state.tStart) / 1000; console.log(`  ${done}/${nFrames} frames, about ${Math.max(0, Math.round((el / Math.max(1, done)) * (nFrames - done)))} s to go`); }
   };
-  const r = await runWorkers(WORKERS);
+  // no wall-clock cap that a long CPU render could hit: allow 30 s a frame per worker (a full Short on CPU takes hours)
+  const r = await runWorkers(WORKERS, { timeoutS: Math.max(7200, Math.ceil((nFrames * 30) / WORKERS)) });
   enc.stdin.end(); await new Promise((ok) => enc.on('close', ok));
   const line = { when: new Date().toISOString(), video: SLUG, preview, blur, workers: WORKERS, frames: nFrames, gpu: info.gpu, wall_s: +r.total.toFixed(1), s_per_frame: +(r.wall / nFrames).toFixed(3), mb: +(fs.statSync(out).size / 1e6).toFixed(1) };
   fs.appendFileSync(path.join(OUT, 'render_log.jsonl'), JSON.stringify(line) + '\n');
