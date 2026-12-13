@@ -34,6 +34,11 @@ One rulebook. Where a rule has a number, the kit's checks (`board_checks.txt`) t
 - **Always alive, never jerky.** Every shot: lands settled, holds with a slow drift, makes **one** motivated move of 0.6
   to 2.0 s timed to a word, then drifts. `shotCam(A, B, { at, dur })` does exactly this. The drift runs through the move
   (no jolt where a hold meets a move); the handheld wobble is always on.
+- **No hold longer than about 1.5 s sits still.** Drift alone reads as still on a wide (it is metres away). Give a long
+  hold `creep: 0.1 to 0.3` (the camera eases a share of the way toward its move during the hold, and the move picks up
+  from that speed), or a second gentle key with `keyedCamera`.
+- **Leave into a whip already moving:** a shot that exits on a whip or a push ends with an accelerating segment
+  (`shotCam(..., { exit: 'in', end: shot.to - shot.from })`, or a last `keyedCamera` key with `ease: 'in'`).
 - **The first 0.4 s after a cut is settled** (`early-move`), unless the shot comes in on a whip or a push, which carry
   the motion across the cut themselves.
 - **Every move means something.** Push in: realisation, emphasis, a punchline. Pull out or crane up: reveal, scale,

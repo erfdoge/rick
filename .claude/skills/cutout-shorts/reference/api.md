@@ -31,8 +31,10 @@ usually looks toward −z. Read `videos/why-nasa-floods-every-shuttle/scene.js` 
   points, which only steer the centre) at `size` `'close'` (head 36 % of the frame height), `'medium'` (22 %), `'full'`
   (14 %), `'wide'` (8 %) or a number; `yaw` orbits the camera round them (0 = camera on +z looking −z, + swings right);
   `x` where they sit across the frame; `angle` `'eye'`, `'low'`, `'high'`, `'top'`. It backs off until every head fits.
-- `shotCam(A, B, { at, dur, ease, orbit, drift, wobble, shake })` → the standard camera: settled on A, holds (drifting),
-  one move to B starting at `at` over `dur`, then holds. Without B it just drifts on A.
+- `shotCam(A, B, { at, dur, ease, orbit, drift, wobble, shake, creep, exit, exitBy, end })` → the standard camera:
+  settled on A, holds (drifting), one move to B starting at `at` over `dur`, then holds. Without B it just drifts on A.
+  `creep` (0..0.5): share of the path covered slowly during the hold, the move picking up from that speed. `exit: 'in'`
+  with `end` (the shot's length): after B keep accelerating past it by `exitBy` (0.1) of the path, into an outgoing whip.
 - `keyedCamera([{ t, pos, look, fov?, ease?, orbit? }], { drift, wobble, seed, shake })` for longer paths (several moves).
 - `EASE`: `smooth` (default), `inOut`, `linear`, `in`, `out`, `settle` (2 % overshoot), `snap` (slam).
 - `shake: [{ t, amp, dur }]`: degrees and seconds; 0.5 a thud, 2 a blast.
