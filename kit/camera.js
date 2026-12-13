@@ -180,3 +180,37 @@ export function frameShot(targets, { size = 'medium', yaw = 0, height, headAt, x
 
 /** Keys for keyedCamera from frameShot results: `[[t, frameShot(...), ease?], …]` → `[{ t, pos, look, fov, ease }]`. */
 export const keysFrom = (list) => list.map(([t, k, e]) => ({ t, ...k, ...(e ? { ease: e } : {}) }));
+
+/**
+ * Hide foreground props that would come between the lens and the subject at any moment of the shot (a candle in front
+ * of a face, a post across a close-up). Call after world.cameraFn is set. `objects`: Object3Ds; `subject`: a card or
+ * [x, y, z]; anything inside the frame and nearer than `near` × the subject's distance, within `width` (NDC) of the
+ * subject across the frame, is hidden for the whole shot (no popping).
+ */
+export function unblock(world, objects, subject, len, { near = 0.8, width = 0.7, step = 0.1 } = {}) {
+  if (!world.cameraFn || !objects.length) return [];
+  const cam = new THREE.PerspectiveCamera(60, 1080 / 1920, 0.05, 500), v = new THREE.Vector3(), sv = new THREE.Vector3(), box = new THREE.Box3();
+  const subj = () => (Array.isArray(subject) ? sv.set(...subject) : sv.copy(subject.group.position).add(new THREE.Vector3(0, HEAD_Y - 0.3, 0)));
+  const hidden = new Set(), cs = new THREE.Vector3();
+  for (let t = 0; t <= len + 1e-6; t += step) {
+    world.cameraFn(t, cam); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+    const s = subj(), ds = cam.position.distanceTo(s), sx = s.clone().project(cam).x;
+    for (const o of objects) {
+      if (hidden.has(o) || !o.visible) continue;
+      o.updateMatrixWorld(true); box.setFromObject(o);
+      if (box.isEmpty() || box.distanceToPoint(cam.position) > near * ds) continue;
+      // the screen rectangle the box covers (a box reaching behind the lens covers the frame's edge)
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, behind = false;
+      for (let k = 0; k < 8; k++) {
+        v.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z);
+        cs.copy(v).applyMatrix4(cam.matrixWorldInverse);
+        if (cs.z > -0.05) { behind = true; continue; }
+        v.project(cam); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      }
+      if (behind) { if (x0 === Infinity) continue; x0 = Math.min(x0, -1); x1 = Math.max(x1, 1); y0 = Math.min(y0, -1); }
+      if (x1 > -1 && x0 < 1 && y1 > -1 && y0 < 1 && x1 > sx - width && x0 < sx + width) hidden.add(o);
+    }
+  }
+  for (const o of hidden) { o.visible = false; o.userData.blocked = true; }
+  return [...hidden];
+}

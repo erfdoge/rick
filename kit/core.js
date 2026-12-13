@@ -458,7 +458,7 @@ function covered(world, card, point) {
   _ray.set(o, dir.normalize()); _ray.near = 0.05; _ray.far = dist - 0.08; _ray.camera = cam;
   for (const hit of _ray.intersectObject(world.scene, true)) {
     const m = hit.object, mat = Array.isArray(m.material) ? m.material[0] : m.material;
-    if (!m.visible || m.isSprite || m.isLine || m.isPoints || m.userData.seeThrough || (mat && (mat.transparent || mat.visible === false))) continue;   // seeThrough: chain link, bubbles
+    if (!m.visible || m.isSprite || m.isLine || m.isPoints || m.userData.seeThrough || m.name === 'card-shadow' || (mat && (mat.transparent || mat.visible === false || mat.colorWrite === false))) continue;   // seeThrough: chain link, bubbles; card-shadow: the invisible shadow caster
     let own = false; for (let p = m; p; p = p.parent) if (p === card.group) { own = true; break; }
     if (own) continue;
     return m.name || m.parent?.name || 'something';

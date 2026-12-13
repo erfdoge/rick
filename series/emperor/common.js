@@ -140,6 +140,13 @@ export function candle(h = 0.22, r = 0.025) {
   g.userData.update = (t) => { const k = 0.85 + 0.15 * Math.sin(t * 17 + g.position.x * 7 + g.position.z * 3) * Math.sin(t * 5.3 + g.position.z); f.scale.set(1, k, 1); halo.material.opacity = 0.45 + 0.15 * k; };
   return g;
 }
+/** A single candle in a small brass holder (dish and handle ring), ~0.3 m. */
+export function candleStick(h = 0.2) {
+  const g = new THREE.Group();
+  g.add(sh(new THREE.Mesh(merge([cyl(0.06, 0.07, 0.015, [0, 0.008, 0], 20), cyl(0.018, 0.026, 0.06, [0, 0.045, 0], 12), cyl(0.034, 0.028, 0.02, [0, 0.085, 0], 14), place(new THREE.TorusGeometry(0.022, 0.006, 6, 14), [0.07, 0.02, 0], [0, 0, Math.PI / 2])]), L(GOLD, { emissive: '#3a2608', emissiveIntensity: 0.25 }))));
+  const c = candle(h, 0.022); c.position.y = 0.095; g.add(c);
+  return g;
+}
 /** A five-arm candelabra in gold. */
 export function candelabra() {
   const g = new THREE.Group();

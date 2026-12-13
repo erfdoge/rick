@@ -202,7 +202,38 @@ export function animateFx(world) {
  * grey dust. target: a card (its figure's area) or any Object3D (its bounding box). Pair it with the card's stone swap
  * (`card.swaps([{ t: t0 - 0.8, marks: { stone: 0.6 } }, { t: t0 - 0.35, marks: { stone: 1 } }])`) so it greys and cracks first.
  */
-export function crumble({ target, t0 = 1, color = '#9a958d', n = 90, size = 0.11, floor = null, seed = 4, dust = true } = {}) {
+let dustTex = null;
+/** Soft see-through dust: camera-facing puffs that billow out from the base, rise a little and thin away (no solid balls). */
+export function dustCloud({ at = [0, 0, 0], r = 1, h = 1, n = 30, size = 0.8, color = '#cfc8bc', t0 = 0, life = 2.6, seed = 5 } = {}) {
+  if (!dustTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    const g = x.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.45, 'rgba(255,255,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128); dustTex = new THREE.CanvasTexture(c); dustTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const R = rng(seed), grp = new THREE.Group(); grp.name = 'dust';
+  const P = Array.from({ length: n }, () => {
+    const sp = new THREE.Sprite(blendKeepAlpha(new THREE.SpriteMaterial({ map: dustTex, color, opacity: 0 })));
+    grp.add(sp);
+    const a = R() * Math.PI * 2, d = Math.sqrt(R());
+    return { sp, a, d, y: R(), s: 0.6 + R() * 0.8, delay: R() * 0.25, rot: (R() - 0.5) * 2 };
+  });
+  grp.userData.update = (t) => {
+    for (const p of P) {
+      const u = (t - t0 - p.delay) / life;
+      if (u <= 0 || u >= 1) { p.sp.visible = false; continue; }
+      p.sp.visible = true;
+      const out = 1 - (1 - Math.min(1, u * 2.2)) ** 2, dd = p.d * r * (0.3 + 0.9 * out);
+      p.sp.position.set(at[0] + Math.cos(p.a) * dd, at[1] + 0.1 + p.y * h * out + u * 0.3, at[2] + Math.sin(p.a) * dd);
+      p.sp.scale.setScalar(size * p.s * (0.4 + 0.9 * out));
+      p.sp.material.opacity = Math.min(1, u * 8) * (1 - u) ** 1.5 * 0.9;
+      p.sp.material.rotation = p.rot * u;
+    }
+  };
+  grp.userData.update(0);
+  return grp;
+}
+
+export function crumble({ target, t0 = 1, color = '#9a958d', n = 90, size = 0.11, floor = null, seed = 4, dust = true, dustColor = '#cfc8bc' } = {}) {
   const g = new THREE.Group(); g.name = 'crumble';
   const R = rng(seed), card = target.group && target.cfg ? target : null, obj = card ? card.group : target;
   obj.updateMatrixWorld(true);
@@ -220,7 +251,7 @@ export function crumble({ target, t0 = 1, color = '#9a958d', n = 90, size = 0.11
   });
   const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   let puff = null;
-  if (dust) { puff = puffCloud({ at: [ctr.x, fl, ctr.z], r: Math.max(sz.x, sz.z) * 0.9 + 0.4, h: sz.y * 0.8, n: 26, size: 0.7, color: '#c9c3b8', shade: '#8f8a82', keys: [[0, 0], [t0, 0], [t0 + 0.25, 0.85], [t0 + 2.4, 0.25]], seed }); g.add(puff); }
+  if (dust) { puff = dustCloud({ at: [ctr.x, fl, ctr.z], r: Math.max(sz.x, sz.z) * 0.6 + 0.3, h: sz.y * 0.7, n: 34, size: Math.max(0.5, Math.min(1.6, sz.y * 0.55)), color: dustColor, t0, seed }); g.add(puff); }
   g.userData.update = (t, cam) => {
     obj.visible = t < t0;
     if (puff) puff.userData.update(t, cam);

@@ -25,6 +25,7 @@ const faces = (look, exprs) => () => {
   return w;
 };
 const E = EXPERTS;
+const faces2 = (looks, exprs) => () => { const w = stage(); const cards = looks.map((l, i) => w.addCard(new Card(l, { expr: exprs[i] })).at((i - (looks.length - 1) / 2) * 0.95, 0, 0)); w.cameraFn = shotCam(frameShot(cards, { size: 0.2, fov: 40, headAt: 0.42 }), null); return w; };
 export default film({ words: [], caption: false, shots: [
   { from: 0, to: 1, build: row(SEAT_HOLDERS.slice(0, 4), ['grin', 'sly', 'unimpressed', 'smug'], ['hips', 'stand', 'point', 'stand']) },
   { from: 1, to: 2, build: row(SEAT_HOLDERS.slice(4), ['sly', 'smug', 'angry'], ['stand', 'thumb', 'hips']) },
@@ -32,4 +33,7 @@ export default film({ words: [], caption: false, shots: [
   { from: 3, to: 4, build: row([E.engineer, E.teacher, E.economist, E.hydrologist], ['happy', 'shout', 'unimpressed', 'surprised'], ['point', 'raise', 'stand', 'cheer']) },
   { from: 4, to: 5, build: row([E.peacekeeper, E.elder, YOU_CROWNED], ['neutral', 'smile', 'nervous'], ['stand', 'stand', 'shrug']) },
   { from: 5, to: 6, build: faces({ style: 'detailed', id: 'f', outfit: 'suit', body: '#4a2f6a', tie: '#d4a72c', beard: 'walrus', hat: 'tophat', hatColor: '#222' }, ['laugh', 'unimpressed', 'nervous', 'shout']) },
+  { from: 6, to: 7, build: faces2(SEAT_HOLDERS.slice(0, 4), ['sly', 'grin', 'unimpressed', 'smug']) },
+  { from: 7, to: 8, build: faces2(SEAT_HOLDERS.slice(4), ['angry', 'sly', 'neutral']) },
+  { from: 8, to: 9, build: row([SEAT_HOLDERS[0], SEAT_HOLDERS[1], E.farmer], ['grin', 'sly', 'neutral'], ['sit', 'sitRaise', 'sitPoint']) },
 ] });

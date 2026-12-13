@@ -71,7 +71,14 @@ Object.assign(ARMS, {
   peek: { L: [[CX - 74, BODY_TOP + 78], [CX - 40, BODY_TOP + 10], [CX - 96, CY + R * 0.5]], R: [[CX + 74, BODY_TOP + 78], [CX + 40, BODY_TOP + 10], [CX + 96, CY + R * 0.5]], legs: 'knees' },
 });
 const mirror = (p) => [CARD_W - p[0], p[1]];
+// seated at a table: forearms resting on the tabletop in front (hands at ~0.85 m), legs bent; sitPoint / sitRaise for talking
+Object.assign(ARMS, {
+  sit: { L: [[CX - 74, BODY_TOP + 78], [CX - 132, BODY_TOP + 168], [CX - 56, BODY_TOP + 176]], legs: 'sit' },
+  sitPoint: { L: [[CX - 74, BODY_TOP + 78], [CX - 132, BODY_TOP + 168], [CX - 56, BODY_TOP + 176]], R: [[CX + 74, BODY_TOP + 80], [CX + 160, BODY_TOP + 118], [CX + 236, BODY_TOP + 66]], finger: true, legs: 'sit' },
+  sitRaise: { L: [[CX - 74, BODY_TOP + 78], [CX - 132, BODY_TOP + 168], [CX - 56, BODY_TOP + 176]], R: [[CX + 74, BODY_TOP + 78], [CX + 170, BODY_TOP + 120], [CX + 150, BODY_TOP + 30]], legs: 'sit' },
+});
 ARMS.pushL = { L: ARMS.push.R.map(mirror), R: ARMS.push.L.map(mirror) };
+ARMS.pointL = { L: ARMS.point.R.map(mirror), R: ARMS.point.L.map(mirror), finger: 'L' };   // pointing to screen left
 ARMS.runL = { L: ARMS.run.R.map(mirror), R: ARMS.run.L.map(mirror), legs: 'runL' };
 export const POSES = Object.keys(ARMS);
 const toM = (h) => [+(((h[0] - CX) / CARD_W) * (CARD_M / 2)).toFixed(3), +(CARD_M * (1 - h[1] / CARD_H)).toFixed(3)];
@@ -88,6 +95,8 @@ const LEGS = {
   walk: (s) => (s < 0 ? [[CX - 40, BODY_BOT - 14], [CX - 84, (BODY_BOT + FOOT_Y) / 2], [CX - 92, FOOT_Y - 24], -1] : [[CX + 40, BODY_BOT - 14], [CX + 84, (BODY_BOT + FOOT_Y) / 2], [CX + 96, FOOT_Y - 10], 1]),
   cross: (s) => (s < 0 ? [[CX - 42, BODY_BOT - 14], [CX - 20, (BODY_BOT + FOOT_Y) / 2], [CX + 40, FOOT_Y - 10], 1] : [[CX + 42, BODY_BOT - 14], [CX + 60, (BODY_BOT + FOOT_Y) / 2], [CX + 56, FOOT_Y - 10], 1]),
   knees: (s) => [[CX + s * 42, BODY_BOT - 14], [CX + s * 110, (BODY_BOT + FOOT_Y) / 2 + 30], [CX + s * 60, FOOT_Y - 10], s],
+  // seated, seen from the front: thighs come toward the lens (short), knees just below the hips, shins straight down
+  sit: (s) => [[CX + s * 46, BODY_BOT - 20], [CX + s * 66, BODY_BOT + 40], [CX + s * 64, FOOT_Y - 10], s],
 };
 LEGS.runL = (s) => { const [h, k, f, d] = LEGS.run(-s); return [mirror(h), mirror(k), mirror(f), -d]; };
 
@@ -421,19 +430,23 @@ const texCache = new Map();
 const SKELETON = { CX, CY, R, BODY_TOP, BODY_BOT, ARMS, LEGS, EXPRESSIONS, headPath, mirror: (p) => [CARD_W - p[0], p[1]] };
 /** Detailed figures draw at 1.5× the cutout's resolution (768 × 1536), sharp enough for close-ups. */
 export const FIG_SCALE = 1.5;
+/** Headroom above a detailed figure (layout px) so tall hats sit on the head instead of being cut off. */
+export const FIG_TOP = 200;
+/** A card's plane size in metres [w, h] (detailed figures are taller by their headroom; the feet stay at the bottom). */
+export const cardSize = (cfg) => [CARD_M / 2, cfg.style === 'detailed' ? CARD_M * (CARD_H + FIG_TOP) / CARD_H : CARD_M];
 export function cardTextures(cfg, pose, expr, marks = {}) {
   const detailed = cfg.style === 'detailed', k = detailed ? FIG_SCALE : 1;
   const key = `${cfg.id}|${cfg.style || 'cutout'}|${pose}|${expr}|${marks.soot ? 1 : 0}${marks.singed ? 1 : 0}${marks.back ? 'b' : ''}${marks.stone ? `s${marks.stone}` : ''}|${marks.turn ?? cfg.turn ?? 0.4}`;
   if (texCache.has(key)) return texCache.get(key);
-  const w = Math.round(CARD_W * k), h = Math.round(CARD_H * k);
+  const top = detailed ? FIG_TOP : 0, w = Math.round(CARD_W * k), h = Math.round((CARD_H + top) * k);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  if (detailed) { ctx.scale(k, k); drawFigure(ctx, SKELETON, cfg, pose, expr, marks); ctx.setTransform(1, 0, 0, 1, 0, 0); }
+  if (detailed) { ctx.scale(k, k); ctx.translate(0, top); drawFigure(ctx, SKELETON, cfg, pose, expr, marks); ctx.setTransform(1, 0, 0, 1, 0, 0); }
   else drawCard(ctx, cfg, pose, expr, marks);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   // the puffy normal map from the alpha, at the cutout's resolution (it is smooth: more pixels add nothing)
   let alphaSrc = ctx, nw = w, nh = h;
-  if (detailed) { const sc = document.createElement('canvas'); sc.width = CARD_W; sc.height = CARD_H; sc.getContext('2d').drawImage(c, 0, 0, CARD_W, CARD_H); alphaSrc = sc.getContext('2d', { willReadFrequently: true }); nw = CARD_W; nh = CARD_H; }
+  if (detailed) { const sc = document.createElement('canvas'); sc.width = CARD_W; sc.height = CARD_H + top; sc.getContext('2d').drawImage(c, 0, 0, CARD_W, CARD_H + top); alphaSrc = sc.getContext('2d', { willReadFrequently: true }); nw = CARD_W; nh = CARD_H + top; }
   const img = alphaSrc.getImageData(0, 0, nw, nh).data, alpha = new Uint8Array(nw * nh);
   for (let i = 0; i < alpha.length; i++) alpha[i] = img[i * 4 + 3];
   const nc = document.createElement('canvas'); nc.width = nw; nc.height = nh;
@@ -482,7 +495,7 @@ export class Card {
     this.cfg = cfg; this.name = name || cfg.id;
     this.group = new THREE.Group();
     this.pivot = new THREE.Group(); this.group.add(this.pivot);
-    const geo = new THREE.PlaneGeometry(CARD_M / 2, CARD_M).translate(0, CARD_M / 2, 0);
+    const [gw, gh] = cardSize(cfg), geo = new THREE.PlaneGeometry(gw, gh).translate(0, gh / 2, 0);
     this.lit = look() === 'lit';
     this.mat = this.lit ? litCardMaterial()
       : new THREE.MeshLambertMaterial({ alphaTest: 0.5, side: THREE.FrontSide, shadowSide: THREE.DoubleSide, emissive: new THREE.Color().setRGB(0.35, 0.35, 0.35), normalScale: new THREE.Vector2(1, 1) });
@@ -516,7 +529,7 @@ export class Card {
       // snake eyes glow at all times: two soft additive glows over the painted eyes (they bloom); card.eyeGlow scales them
       this.blinks = false; this.eyeGlow = 1;
       this.glowEyes = [0, 1].map(() => {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.075), blendKeepAlpha(new THREE.MeshBasicMaterial({ map: glowTexture(), color: new THREE.Color(cfg.eyeGlowColor || '#8dff3a').multiplyScalar(1.5), fog: false }), true));
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.055), blendKeepAlpha(new THREE.MeshBasicMaterial({ map: glowTexture(), color: new THREE.Color(cfg.eyeGlowColor || '#ffc81a').multiplyScalar(1.1), fog: false }), true));
         m.renderOrder = 3; m.name = 'eye-glow'; this.pivot.add(m); return m;
       });
     }
@@ -583,6 +596,7 @@ export class Card {
     // the pose and face at t: the start values, then every swap up to t
     let pose = this.base.pose, expr = this.base.expr, marks = this.base.marks, ts = -1;
     for (const k of this.timeline) if (k.t <= t) { pose = k.pose ?? pose; expr = k.expr ?? expr; marks = k.marks ?? marks; ts = k.t; }
+    if (this.poseOverride) pose = this.poseOverride;          // set while walking (a walk cycle wins over the timeline)
     const e = EXPRESSIONS[expr] || EXPRESSIONS.neutral;
     let face = expr;
     // talking: open on the first two thirds of each word, flapping at about 7 Hz through long words
@@ -605,7 +619,7 @@ export class Card {
     let sy = 1;
     if (this.pop && ts > 0 && t - ts < 0.24) { const u = (t - ts) / 0.24; sy = 1 - this.pop * Math.sin(u * 2 * Math.PI) * (1 - u) ** 1.5; }
     this.pivot.scale.set(1 / Math.sqrt(sy), sy, 1);
-    if (this.glowEyes) { const k = (this.eyeGlow ?? 1) * (0.85 + 0.15 * Math.sin(t * 2.3 + ph * 3)); for (const g of this.glowEyes) { g.visible = !g.userData.off && k > 0.01; g.material.opacity = Math.min(1, 0.7 * k); g.scale.setScalar(0.85 + 0.25 * k); } }
+    if (this.glowEyes) { const k = (this.eyeGlow ?? 1) * (0.85 + 0.15 * Math.sin(t * 2.3 + ph * 3)); for (const g of this.glowEyes) { g.visible = !g.userData.off && k > 0.01; g.material.opacity = Math.min(1, 0.42 * k); g.scale.setScalar(0.85 + 0.25 * k); } }
   }
   /** Turn about Y only, toward the camera. */
   face(camera) {

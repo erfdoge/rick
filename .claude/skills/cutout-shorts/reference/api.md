@@ -39,17 +39,36 @@ usually looks toward −z. Read `videos/why-nasa-floods-every-shuttle/scene.js` 
 - `EASE`: `smooth` (default), `inOut`, `linear`, `in`, `out`, `settle` (2 % overshoot), `snap` (slam).
 - `shake: [{ t, amp, dur }]`: degrees and seconds; 0.5 a thud, 2 a blast.
 - `FOV` `{ default: 65, wide: 75, tight: 40 }`; `hfov(vfov)` is the horizontal angle at 9:16.
+- `unblock(w, objects, subject, len, { near, width })`: call after `w.cameraFn` is set; hides any of `objects` (candles,
+  reeds, posts) that would stand between the lens and `subject` (a card or a point) at any moment of the shot, for the
+  whole shot so nothing pops. Use it on every close-up that looks across a dressed table or through plants.
+- Portrait frames are narrow (a 52° lens sees ±0.27 × the distance sideways): two things 4 m apart need ~8 m of
+  distance, so stage side by side props close together, or pan between them instead of framing both.
 
 ## Cards (characters)
 `new Card(look, { pose, expr, marks, name, contact })`, then `w.addCard(card).at(x, y, z)`. Cards are 1.75 m tall and
-turn to face the lens; the head is 38 % of the card. Give two cards of one look different `name`s.
+turn to face the lens; the head is 38 % of the card (head centre 1.35 m up). Give two cards of one look different `name`s.
+- **Detailed style** (`look.style: 'detailed'`, kit/figure.js): white round heads, bold brows, solid eyes with a glint,
+  painted cloth. Looks take `outfit` (`suit`, `hoodie`, `coat`, `uniform`, `turtleneck`, `raincoat`, `shawl`, `overalls`,
+  `shirt`, `sweater`, `dress`), `body`, `shirt`, `tie`, `legs`, `shoes`, `pattern`, `extras` (`sash`, `medals`,
+  `stethoscope`, `pens`, `pocketSquare`, `badge`, `scarf`, `lanyard`), `hair` (`short`, `slick`, `curly`, `buzz`, `long`,
+  `bun`, `ponytail`, `braid`, `bald`, `none`) and `hairColor`, `hat` (`crown`, `tophat`, `hood`, `cap`, `peaked`, `straw`,
+  `hardhat`, `helmet`) and `hatColor`/`hatBand`, `beard` (`mustache`, `walrus`, `handlebar`, `beard`), `glasses`, `eyes:
+  'snake'` (yellow slit pupils; `card.eyeGlow` 0..2 lights them), `turn`. No ears, no labels on clothes or hats.
+  Seen from behind (`marks.back`) the figure shows hair to the nape, a hood or collar, no buttons or pockets.
 - **look**: `{ id, body: colour, pattern: [...], patternColor, vestColor, tie: colour, hat: 'cap' | 'hardhat', hatColor,
   hair: 'part' | 'tuft' | 'curls', turn: −1..1 (which way the face looks) }`; patterns `'stripes'`, `'pinstripe'`,
   `'vest'`, `'hivis'`, `'collar'`, `'tie'`, `'buttons'`, `'belt'`.
-- **poses** (`POSES`): `stand`, `point`, `raise`, `shrug`, `stunned`, `hold`, `lift`, `push`, `pushL`, `cheer`, `hips`,
-  `run`, `runL`, `walk`, `thumb`, `wave`, `lean`, `peek`.
-- **faces** (`EXPRESSIONS`): `neutral`, `happy`, `shout`, `surprised`, `smug`, `angry`, `stunned`, `blink`.
-- **marks**: `{ soot: true, singed: true }` (cartoon damage).
+- **poses** (`POSES`): `stand`, `point` (to screen right), `pointL` (to screen left), `raise`, `shrug`, `stunned`, `hold`,
+  `lift`, `push`, `pushL`, `cheer`, `hips`, `run`, `runL`, `walk`, `thumb`, `wave`, `lean`, `peek`; seated at a table:
+  `sit`, `sitPoint`, `sitRaise` (the card stands where the chair seat is; put the chair just behind it).
+  Point toward the thing being pointed at: if it is on the left of the frame, use `pointL`.
+- **faces** (`EXPRESSIONS`): `neutral`, `happy`, `shout`, `surprised`, `smug`, `angry`, `stunned`, `blink`, `grin`,
+  `smile`, `worried`, `laugh` (tears), `unimpressed`, `nervous` (sweat), `sad`, `cry`, `sly`, `determined`.
+- **marks**: `{ back: true }` (seen from behind), `{ turn }`, `{ stone: 0..1 }`, `{ soot: true, singed: true }`.
+- Facing: a card always shows its front to the lens. Someone walking AWAY from the lens, or watching something beyond it
+  (a crowd facing a stage the camera looks at), needs `marks.back` (crowds: `back: true` per person) or the camera put
+  on the other side, or they walk backwards.
 - `card.swaps([{ t, pose?, expr?, marks? }])`: changes at shot-local times, each with a squash-and-stretch pop
   (`card.pop = 0` for none).
 - `card.talk(wordsIn(...))`: the mouth moves on those words. `card.blinks = false` stops the automatic blinks.
@@ -76,6 +95,11 @@ turn to face the lens; the head is 38 % of the card. Give two cards of one look 
 ## Props and effects
 - `makePickup({ damaged, color, bedColor })` → `{ group, update(t) }` (`PICKUP.LEN` 4.8 m); `makeBucket`, `makeRoller`,
   `makeGlass`, `makeNote`.
+- Crowds: `crowd(people, { pose, expr, sway, bright, shadows })` → `{ group, update(t, cam) }` (add `c.group`, call
+  `c.update` in `w.onUpdate`): hundreds of instanced billboards; each person `{ look, at, pose, expr, back, scale, swaps,
+  hop, path(t) }`. `ringOf(n, r, [cx, cz])` gives points round a circle. Keep the lens at least 1.5 m from any person.
+- `crumble({ target, t0, color, n, size, dustColor })`: a card or object breaks into stone chunks that fall and settle,
+  with soft see-through dust (`dustColor` darker in dark sets); `group.userData.update(t, cam)` each frame.
 - Effects (call `animateFx(w)` once per world after adding them): `puffCloud({ at, r, h, n, size, color, shade, keys:
   [[t, 0..1]] })` (steam, smoke), `soundRings({ at, t0, t1, every, r0, r1, mode: 'spread' | 'bounce' | 'fizzle' })`,
   `soundBand({ at, r, h, color, t0 })` (a glowing band of sound), `flame({ len, r, on: (t) => 0..1 })`,

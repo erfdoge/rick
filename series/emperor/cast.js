@@ -23,7 +23,7 @@ export const POLITICIAN_2 = { ...POLITICIAN, id: 'politician-2', beard: 'mustach
 /** The experts of Scene 5 (each with a prop in hand in the scene). */
 export const EXPERTS = {
   doctor: { ...D, id: 'doctor', hair: 'short', outfit: 'coat', body: '#f4f6f8', shirt: '#bfe3f0', tie: '#2b6cb0', legs: '#2e3a4a', extras: ['stethoscope'] },
-  farmer: { ...D, id: 'farmer', hair: 'none', outfit: 'overalls', body: '#b23a2e', shirt: '#b23a2e', pattern: ['plaid'], bib: '#3b5f9e', legs: '#3b5f9e', hat: 'straw', hatColor: '#e8c77e', beard: 'stubble' },
+  farmer: { ...D, id: 'farmer', hair: 'none', outfit: 'overalls', body: '#b23a2e', shirt: '#b23a2e', pattern: ['plaid'], bib: '#3b5f9e', legs: '#3b5f9e', hat: 'straw', hatColor: '#e8c77e', },
   engineer: { ...D, id: 'engineer', hair: 'ponytail', outfit: 'shirt', body: '#e07b28', legs: '#2f3a48', hat: 'hardhat', hatColor: '#f2c230', extras: ['lanyard'] },
   teacher: { ...D, id: 'teacher', hair: 'curly', outfit: 'sweater', body: '#7b4a8e', legs: '#2e2a3a', glasses: 'round' },
   economist: { ...D, id: 'economist', hair: 'bald', hairColor: '#7a6a5a', outfit: 'suit', body: '#5a6470', tie: '#2b6cb0', legs: '#3a4250', glasses: 'square', beard: 'beard', beardColor: '#8a7f76', age: 'old' },

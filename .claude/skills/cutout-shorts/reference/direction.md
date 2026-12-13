@@ -27,6 +27,10 @@ One rulebook. Where a rule has a number, the kit's checks (`board_checks.txt`) t
   wide as it is tall. Light signs from the front (`aimSun(..., { az: 2.5 })`).
 - Nothing covers a face (`hidden`) or a chest (`body-hidden`) unless meant: `card.behind = true` for someone behind a desk
   or a counter; chain link and bubbles are see-through (`userData.seeThrough`).
+- **Over the shoulder:** the back of the near head sits low, its centre at 82 to 90 % of the frame height (lens about
+  0.8 m above the head, 2 to 2.6 m behind it), never in the band; the far subject sits above the band.
+- **Nothing between the lens and a face:** no candle, post, reed or foreground head crosses a close-up. Run `unblock` on
+  dressed tables and plants; keep the lens 1.5 m clear of crowd members (filter them out of the lens's space).
 - Frame with `frameShot`, never by hand: it projects every head and backs off until they fit. Rule of thirds: `x` 0.38
   or 0.62 for singles, 0.5 for pairs.
 
@@ -91,3 +95,13 @@ Automatic, word by word, popping in on each word. Numbers are yellow by themselv
 `--board` writes `board_checks.txt`: per shot, each problem and how much of the shot it covers. Fix real problems; a
 flag may stand only when intended, noted in the storyboard. A problem over a few percent of a shot during a fast move
 (a head clipping for one sample mid-whip) can stand.
+
+## Physical sense (every shot)
+- People stand ON something: floor, step, platform top; seated people sit on a seat at chair height with the chair
+  behind them, and nobody sits in mid-air or stands inside furniture.
+- Props sit in hands at hand height: a sheet or map hangs from the hands below the chin, never over a face; a cup at the
+  chest; a lectern stops at the chest (about 0.8 m tall for these figures).
+- Movement is possible: a walk covers at most about 1.4 m/s; a person who must arrive by a word starts near enough.
+- Facing matches action: people look at what they react to; walking away from the lens shows a back view.
+- Light matches the place: paper and faces readable in night scenes (a little emissive on paper), no white glare off
+  water from above (low specular), dust soft and see-through, never solid balls.

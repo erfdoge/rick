@@ -2,14 +2,14 @@
 // The camera usually looks down the table toward the throne (−z). Everything a shot animates comes back from buildHall.
 import { blendKeepAlpha, glow, merge, paintedTexture, place, rng } from 'cutout';
 import * as THREE from 'three';
-import { beam, box, candelabra, candle, cyl, dustMotes, glowMat, glowTex, GOLD, goblet, L, marbleTex, medallionTex, runnerTex, sh, stoneTex, SYMBOLS, velvetTex, woodTex, drawSymbol } from './common.js';
+import { beam, box, candleStick, candle, cyl, dustMotes, glowMat, glowTex, GOLD, goblet, L, marbleTex, medallionTex, runnerTex, sh, stoneTex, SYMBOLS, velvetTex, woodTex, drawSymbol } from './common.js';
 
 export const TABLE = { x0: -1.0, x1: 1.0, z0: -1.0, z1: -13.5, top: 0.82 };
 /** Seat holder places, in day order: [x, z] where the figure stands (lowered to sit) and which side of the table. */
 export const SEATS = [
   { kind: 'flag', side: -1, z: -3.0 }, { kind: 'coin', side: 1, z: -4.4 }, { kind: 'pill', side: -1, z: -5.8 }, { kind: 'wheat', side: 1, z: -7.2 },
   { kind: 'flame', side: -1, z: -8.6 }, { kind: 'phone', side: 1, z: -10.0 }, { kind: 'tank', side: -1, z: -11.4 },
-].map((s) => ({ ...s, chair: [s.side * 1.75, s.z], holder: [s.side * 1.22, -0.18, s.z] }));
+].map((s) => ({ ...s, chair: [s.side * 1.42, s.z], holder: [s.side * 1.4, 0, s.z] }));   // the holder sits on the chair (pose 'sit')
 export const THRONE = { x: 0, z: -15.6, dais: 0.45 };
 
 function chair(kind) {
@@ -138,7 +138,9 @@ export function buildHall(world, { throneGlow = 1, map = null, motes = true } = 
   s.add(sh(new THREE.Mesh(merge(legs), L('#1a171d'))));
   const tr = runnerTex('#4a0c16'); tr.repeat.set(1, 3);
   s.add(new THREE.Mesh(new THREE.PlaneGeometry(0.75, len - 0.6).rotateX(-Math.PI / 2).translate(0, T.top + 0.002, cz), L('#ffffff', { map: tr })));
-  for (const z of [-2.2, -7.25, -12.3]) { const c = candelabra(); c.position.set(0, T.top, z); s.add(c); }
+  const candles = [];
+  // plain candles in brass holders down the middle of the table, in pairs and threes
+  for (const [x, z, h] of [[-0.12, -1.9, 0.22], [0.12, -2.2, 0.16], [0, -4.9, 0.2], [-0.14, -7.0, 0.24], [0.1, -7.3, 0.17], [0.0, -9.7, 0.21], [-0.1, -12.1, 0.18], [0.13, -12.4, 0.23]]) { const c = candleStick(h); c.name = 'table-candle'; c.position.set(x, T.top, z); s.add(c); candles.push(c); }
   const plateM = L('#1e1b22'), rimM = L(GOLD);
   SEATS.forEach(({ side, z }) => {
     const p = new THREE.Mesh(cyl(0.17, 0.15, 0.02, [side * 0.62, T.top + 0.01, z], 24), plateM); s.add(p);
@@ -151,7 +153,7 @@ export function buildHall(world, { throneGlow = 1, map = null, motes = true } = 
   let mapMesh = null;
   if (map) { mapMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75).rotateX(-Math.PI / 2).translate(0, T.top + 0.008, -5.0), L('#ffffff', { map })); s.add(mapMesh); }
   // chairs and the throne
-  const chairs = SEATS.map(({ kind, side, z }) => { const c = chair(kind); c.position.set(side * 1.75, 0, z); c.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2; s.add(c); return c; });
+  const chairs = SEATS.map(({ kind, side, z }) => { const c = chair(kind); c.position.set(side * 1.42, 0, z); c.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2; s.add(c); return c; });
   const th = throne(throneGlow); th.position.set(THRONE.x, THRONE.dais, THRONE.z); s.add(th);
   // light: a dim cool fill, a warm key from above the table that casts the shadows (world.sun for the cards), pools over
   // the table, a beam under each
@@ -168,5 +170,5 @@ export function buildHall(world, { throneGlow = 1, map = null, motes = true } = 
   if (motes) s.add(dustMotes([-3, 3, 0.8, 7, -15, 1], 320, 5));
   world.onUpdate((t, w) => { for (const o of animated) o.userData.update(t, w.camera); });
   const animated = []; s.traverse((o) => { if (typeof o.userData.update === 'function') animated.push(o); });
-  return { sun, chairs, throne: th, pools, seats: SEATS, map: mapMesh };
+  return { sun, chairs, throne: th, pools, seats: SEATS, map: mapMesh, candles };
 }
