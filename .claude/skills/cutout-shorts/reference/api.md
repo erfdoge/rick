@@ -96,6 +96,6 @@ memory, so `build()` makes everything it uses.
 ## Tools
 - `node tools/narration.mjs videos/<slug> [files…]`: narration in, `words.json` / `words.js` out (see SKILL.md).
 - `node tools/render.mjs videos/<slug> --board [full] | --stills t1,t2 | --preview | --video [--from a --to b]
-  [--blur off|standard|best] [--workers N]`; `--serve` opens one frame in a browser.
+  [--blur off|standard|best] [--workers N] [--sfx off]`; `--serve` opens one frame in a browser.
 - `node tools/model-info.mjs <file.glb>`: a model's credit, triangles and size.
 - `npm run setup`: Chrome, ffmpeg, the speech models and a graphics check (safe to re-run).

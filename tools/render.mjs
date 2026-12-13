@@ -12,7 +12,7 @@
 //   node tools/render.mjs videos/<slug> --serve              open http://127.0.0.1:8961/page.html?t=3 in a browser
 // Options: --blur off|standard|best (motion blur: 1, 4 or 8 sub-frames; default standard for --video, off otherwise)
 //          --look lit|flat  --workers N (default: 2 on a graphics chip, one per 2 processor cores on the processor)
-//          --out <file.mp4>  --port N  --scale 0.5 (stills and board: smaller PNGs)
+//          --out <file.mp4>  --port N  --scale 0.5 (stills and board: smaller PNGs)  --sfx off (no whooshes under whips and pushes)
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -204,10 +204,23 @@ if (has('board') || has('stills')) {
   // the narration: cut to the part, loudness to −14 LUFS (where YouTube, TikTok and Instagram play), padded with silence
   // to exactly the picture's length so its last frames survive (an endless pad overflows ffmpeg's queue on slow renders)
   const audio = vo ? ['-ss', String(from), '-t', String(nFrames / FPS), '-i', vo] : [];
+  // a soft whoosh under every whip, push and pull (filtered pink noise swelling into the cut), well under the voice;
+  // --sfx off for none
+  const dur = nFrames / FPS, whooshes = arg('sfx', 'on') === 'off' ? [] : info.shots.map((s) => ({ c: s.from - from, t: s.trans || '' }))
+    .filter((x) => /^(whip|push|pull)/.test(x.t) && x.c > 0.3 && x.c < dur - 0.1);
+  const sfxIn = whooshes.flatMap(() => ['-f', 'lavfi', '-i', 'anoisesrc=d=0.55:c=pink:r=48000:a=0.6:seed=7']);
+  const sfxGraph = whooshes.map((x, k) => {
+    const delay = Math.max(0, Math.round((x.c - 0.36) * 1000)), up = x.t.startsWith('whip') ? 'highpass=f=380,lowpass=f=5200' : 'highpass=f=160,lowpass=f=2600';
+    return `[${2 + k}:a]${up},afade=t=in:st=0:d=0.36:curve=exp,afade=t=out:st=0.36:d=0.19:curve=qsin,volume=0.3,aformat=channel_layouts=stereo,adelay=${delay}|${delay}[w${k}]`;
+  });
+  const mixGraph = vo && whooshes.length
+    ? `${sfxGraph.join(';')};[1:a]aformat=channel_layouts=stereo[v];[v]${whooshes.map((_, k) => `[w${k}]`).join('')}amix=inputs=${whooshes.length + 1}:normalize=0:duration=first,loudnorm=I=-14:TP=-1.5:LRA=11,apad=whole_dur=${dur.toFixed(3)}[a]`
+    : null;
   const vf = preview ? 'vflip,scale=540:960:flags=bicubic' : 'vflip';
-  const enc = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-', ...audio,
-    '-vf', vf, '-c:v', 'libx264', '-preset', preview ? 'veryfast' : 'slow', '-crf', preview ? '24' : '16', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
-    ...(vo ? ['-af', `loudnorm=I=-14:TP=-1.5:LRA=11,apad=whole_dur=${(nFrames / FPS).toFixed(3)}`, '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-t', (nFrames / FPS).toFixed(3)] : []), '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+  const aOut = !vo ? [] : mixGraph ? ['-filter_complex', mixGraph, '-map', '0:v', '-map', '[a]'] : ['-af', `loudnorm=I=-14:TP=-1.5:LRA=11,apad=whole_dur=${dur.toFixed(3)}`];
+  const enc = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-', ...audio, ...(vo ? sfxIn : []),
+    '-vf', vf, ...aOut, '-c:v', 'libx264', '-preset', preview ? 'veryfast' : 'slow', '-crf', preview ? '24' : '16', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
+    ...(vo ? ['-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-t', dur.toFixed(3)] : []), '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
   // ffmpeg stopping (a full disk, a bad option) ends the render with its reason, not a stack trace
   enc.stdin.on('error', (e) => state.onError?.(`ffmpeg stopped taking frames (${e.code || e.message}): see its message above. A full disk is the usual cause.`));
   enc.on('exit', (code) => { if (code && next <= f1) state.onError?.(`ffmpeg stopped with code ${code}: see its message above.`); });

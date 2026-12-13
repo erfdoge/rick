@@ -91,7 +91,8 @@ node tools/render.mjs videos/<slug> --video                # -> out/<slug>.mp4, 
 ```
 On a graphics chip a minute renders in one to two minutes (`--blur best` for the smoothest motion). On the processor it
 takes 15 to 80 minutes depending on the sets: run it in the background and tell the user the estimate the tool prints.
-`--from 20 --to 26` renders a part (to check one move or re-render one shot).
+`--from 20 --to 26` renders a part (to check one move or re-render one shot). The narration is levelled to −14 LUFS
+and every whip and push gets a soft whoosh under it (`--sfx off` for none).
 Then check the result before calling it done: `ffprobe` shows video and audio both at the full length; a tiled sheet
 of frames at every cut (the shot list's `from` times) shows no black or broken frame; the last shot holds to the end.
 Deliver the mp4 (send it, or give its path) with a one-line summary. If a downloaded model is in it, give the credit

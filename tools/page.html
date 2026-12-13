@@ -44,7 +44,7 @@ if (!S) {
     const scene = async (blur) => { if (blur !== blurNow) { sc = await mod.default(cv, { blur, present: false, look: q.get('look') || 'lit' }); blurNow = blur; } return sc; };
     const s0 = await scene('off');
     await post('/hello', { w: WID, gpu: s0.core.gpu, duration: s0.timing().duration,
-      shots: s0.shots.map((s) => ({ from: s.from, to: s.to, beat: s.beat, name: s.name, size: s.size })) }, true);
+      shots: s0.shots.map((s) => ({ from: s.from, to: s.to, beat: s.beat, name: s.name, size: s.size, trans: typeof s.trans === 'string' ? s.trans : s.trans?.type ? `${s.trans.type}${s.trans.dir ? `-${s.trans.dir}` : ''}` : undefined })) }, true);
     const times = [];
     for (;;) {
       const job = await (await fetch(`${S}/next?w=${WID}`)).json();
