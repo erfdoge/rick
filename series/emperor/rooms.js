@@ -169,12 +169,13 @@ export function buildSquare(world) {
   scr.add(sh(new THREE.Mesh(merge([box(0.15, 7, 0.15, [-3.2, 3.5, 0]), box(0.15, 7, 0.15, [3.2, 3.5, 0]), box(6.6, 0.15, 0.15, [0, 1.0, 0]), box(6.6, 0.15, 0.15, [0, 6.6, 0])]), L('#3a3a42'))));
   const portrait = cardTextures(POLITICIAN, 'point', 'grin').map, screens = [];
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
-    scr.add(sh(new THREE.Mesh(box(2.0, 1.7, 0.18, [-2.1 + c * 2.1, 1.95 + r * 1.8, 0]), L('#141418'))));
+    scr.add(sh(new THREE.Mesh(box(2.04, 1.22, 0.16, [-2.1 + c * 2.1, 1.95 + r * 1.8, 0]), L('#141418'))));   // front face 2 cm behind the screen (no z-fighting)
     const tex = portrait.clone(); tex.repeat.set(0.9, 0.5); tex.offset.set(0.05, 0.48); tex.needsUpdate = true;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.5), glow(new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.05, 1.05, 1.1) }), 0.25)); m.position.set(-2.1 + c * 2.1, 1.95 + r * 1.8, 0.1); scr.add(m); screens.push(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.07), glow(new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.05, 1.05, 1.1) }), 0.25)); m.position.set(-2.1 + c * 2.1, 1.95 + r * 1.8, 0.1); scr.add(m); screens.push(m);
   }
   const scanTex = paintedTexture('em-scan', 64, 64, (x, w, h) => { for (let y = 0; y < h; y += 4) { x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(0, y, w, 2); } });
-  screens.forEach((m) => { const o = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ map: scanTex, transparent: true, opacity: 0.6 })); o.position.copy(m.position).add(new THREE.Vector3(0, 0, 0.01)); scr.add(o); });
+  scanTex.wrapS = scanTex.wrapT = THREE.RepeatWrapping; scanTex.repeat.set(1, 24);   // fine broadcast lines, not stripes
+  screens.forEach((m) => { const o = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ map: scanTex, transparent: true, opacity: 0.22 })); o.position.copy(m.position).add(new THREE.Vector3(0, 0, 0.01)); scr.add(o); });
   // loudspeakers on poles
   for (const [lx, lz, r] of [[6, -6, -0.6], [-6, -3, 0.6]]) { const g = new THREE.Group(); g.position.set(lx, 0, lz); g.rotation.y = r; s.add(g); g.add(sh(new THREE.Mesh(cyl(0.07, 0.09, 5, [0, 2.5, 0], 8), L('#5a5f6a')))); for (const dy of [4.6, 4.1]) g.add(sh(new THREE.Mesh(place(new THREE.CylinderGeometry(0.06, 0.32, 0.6, 16, 1, true), [0, dy, 0.3], [Math.PI / 2, 0, 0]), L('#d8d8d8', { side: THREE.DoubleSide })))); }
   // string lights across the square

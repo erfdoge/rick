@@ -4,7 +4,7 @@
 import { addDaylight, blendKeepAlpha, fitSun, makeClouds, makeSky, merge, paintedTexture, place, puffCloud, rng, valueNoise } from 'cutout';
 import * as THREE from 'three';
 import { box, cyl, glowTex, L, sh } from './common.js';
-import { worldMapTex } from './maps.js';
+import { tornHalves, worldMapTex } from './maps.js';
 
 export const WATER = -0.32;
 export const riverX = (z) => 7 * Math.sin(z * 0.028) + 3.5 * Math.sin(z * 0.071 + 1.3);
@@ -208,7 +208,7 @@ export function buildValley(world, { clear = 0, wetland: wetLevel = 0, sunset = 
   });
   /** Two halves of the torn border map floating downstream from z0 at speed v (m/s) after t0. */
   const floating = ({ t0 = 0, z0 = TOWN.z - 14, v = 1.4 } = {}) => {
-    const tex = worldMapTex(), halves = [0, 1].map((k) => { const tx = tex.clone(); tx.repeat.set(0.5, 1); tx.offset.set(k * 0.5, 0); tx.needsUpdate = true; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1, 4, 4).rotateX(-Math.PI / 2), L('#ffffff', { map: tx, side: THREE.DoubleSide })); s.add(m); return m; });
+    const tex = worldMapTex(), halves = tornHalves(2.2, 1.1, { seed: 8 }).map((geo, k) => { geo.translate(k ? -0.55 : 0.55, 0, 0).rotateX(-Math.PI / 2); const m = new THREE.Mesh(geo, L('#ffffff', { map: tex, side: THREE.DoubleSide })); s.add(m); return m; });
     world.onUpdate((t) => { halves.forEach((m, k) => { const z = z0 + Math.max(0, t - t0) * v * (k ? 0.92 : 1.05) + k * 1.4, x = riverX(z) + (k ? 1.1 : -1.0) + 0.3 * Math.sin(t * 0.7 + k); m.position.set(x, WATER + 0.04 + 0.02 * Math.sin(t * 2 + k), z); m.rotation.set(0.04 * Math.sin(t * 1.3 + k), t * 0.15 * (k ? 1 : -1) + k, 0.04 * Math.cos(t * 1.1 + k)); }); });
     return halves;
   };

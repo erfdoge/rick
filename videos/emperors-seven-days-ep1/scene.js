@@ -7,8 +7,9 @@ import { L } from '/series/emperor/common.js';
 import { ballotBox, buildDiorama, calendar, climbLine, lightRing, lotteryDrum, platform, pyramid } from '/series/emperor/diorama.js';
 import { buildHall, SEATS, TABLE, THRONE } from '/series/emperor/hall.js';
 import { drawCheck, drawClock, drawCounter, drawEndCard, drawHeadline, hms } from '/series/emperor/hud.js';
-import { riverMapTex, worldMapTex } from '/series/emperor/maps.js';
+import { riverMapTex, tornHalves, worldMapTex } from '/series/emperor/maps.js';
 import { buildSquare, buildVoid, buildWorkroom, crown3d } from '/series/emperor/rooms.js';
+import { newsFrame } from '/series/emperor/news.js';
 import { BORDER_Z, buildValley, cup, FACTORY, heightAt, riverW, riverX, TOWN, WATER } from '/series/emperor/valley.js';
 import WORDS from './words.js';
 
@@ -270,19 +271,67 @@ const SHOTS = onWords(WORDS, [
   // the Square: the crowd, the stage, the screens
   ...(() => {
     const crowdAt = (n = 56, seed = 1) => { const out = []; let k = 0; for (let r = 0; r < 7; r++) for (let c = 0; c < 8 && k < n; c++, k++) out.push([(c - 3.5) * 0.95 + (r % 2) * 0.45 + ((k * 37) % 7 - 3) * 0.04, 0, -5.2 + r * 0.95 + ((k * 13) % 5 - 2) * 0.05]); return out; };
-    const square = () => { const w = new World(); const S = buildSquare(w); return { w, S }; };
+    const square = () => { const w = new World(); const S = buildSquare(w); w.scene.updateMatrixWorld(true);
+      const wall = S.screens.meshes[4].parent, q = wall.rotation.y;
+      S.wallNormal = new THREE.Vector3(Math.sin(q), 0, Math.cos(q));
+      S.wallPoint = (lx, ly, lz) => new THREE.Vector3(lx, ly, lz).applyMatrix4(wall.matrixWorld);
+      S.screenAt = (i) => (i < 0 ? S.wallPoint(0, 3.75, 0.1) : S.screens.meshes[i].getWorldPosition(new THREE.Vector3()));
+      return { w, S }; };
+    // the TV wall: nine politicians on nine live broadcasts, all talking; alert: the time (shot seconds) every screen
+    // cuts to the same red BREAKING NEWS alert
+    const NEWS_CAST = [POLITICIAN, POLITICIAN_2,
+      { ...POLITICIAN_2, id: 'pol-3', eyes: undefined, hair: 'bald', beard: undefined, body: '#30323a', tie: '#1f5fb0', glasses: 'square', extras: ['pocketSquare'] },
+      { ...POLITICIAN_2, id: 'pol-4', eyes: undefined, hair: 'bun', hairColor: '#3a2416', beard: undefined, body: '#7a1f2b', tie: '#f2f2f2', extras: [] },
+      { ...POLITICIAN_2, id: 'pol-5', eyes: undefined, hair: 'curly', hairColor: '#2a1d16', beard: 'beard', body: '#1f3a2a', tie: '#c9952c', extras: [] }];
+    const TICKER = 'FUEL SHORTAGES REPORTED  •  CURFEW EXPECTED TONIGHT  •  OFFICIALS URGE CALM  •  BANKS LIMIT WITHDRAWALS';
+    const SCREENS = [[0, 'shout', 'breaking', 'blue', 'CHAOS IN THE STREETS'], [3, 'worried', 'live', 'night', 'STAY INDOORS UNTIL FURTHER NOTICE'], [1, 'angry', 'breaking', 'red', 'THEY WANT TO TAKE YOUR VOTE'],
+      [2, 'shout', 'alert', 'blue', 'MARKETS IN FREEFALL'], [0, 'shout', 'breaking', 'red', 'ONLY WE CAN KEEP YOU SAFE'], [4, 'worried', 'live', 'blue', 'EXPERTS WARN OF TOTAL COLLAPSE'],
+      [3, 'shout', 'breaking', 'blue', 'PANIC SPREADS NATIONWIDE'], [2, 'angry', 'live', 'night', 'EMERGENCY POWERS NEEDED NOW'], [1, 'shout', 'alert', 'red', 'TRUST YOUR LEADERS']];
+    const newsWall = (w, S, { from = 0, alert = null } = {}) => {
+      const frames = SCREENS.map(([who, expr, kicker, bg, headline], i) => [false, true].map((talk) => newsFrame(NEWS_CAST[who], { expr, kicker, bg, headline, talk, ticker: TICKER, channel: ['NEWS 24', 'NATION', 'CHANNEL 7'][i % 3], seed: i + 1 })));
+      const red = [false, true].map((talk) => newsFrame(POLITICIAN, { expr: 'shout', talk, bg: 'red', full: true, headline: 'BREAKING NEWS', channel: 'NEWS 24', seed: 3 }));
+      const glow = new THREE.PointLight('#a9c8ff', 10, 16, 1.4); glow.position.copy(S.screenAt(-1)).addScaledVector(S.wallNormal, 2.5); w.scene.add(glow);
+      w.onUpdate((t) => {
+        const on = alert !== null && t >= alert;
+        S.screens.meshes.forEach((m, i) => {
+          const talk = Math.sin((t + i * 0.37) * 13 + i) > -0.2 && ((t * 0.9 + i * 0.29) % 2.2) < 1.7;    // talking in bursts, each on its own rhythm
+          const f = on ? red : frames[i]; m.material.map = f[talk ? 1 : 0];
+          const flick = ((t * 7.3 + i * 3.1) % 5) < 0.08 ? 0.55 : 1;                                        // a rare dropout flicker
+          m.material.color.setScalar(1.05 * flick);
+        });
+        glow.color.set(on ? '#ff5a4a' : '#a9c8ff'); glow.intensity = (on ? 16 : 10) * (0.85 + 0.15 * Math.sin(t * 17));
+      });
+      return frames;
+    };
+    // nothing of the square's dressing (poles, speakers, lamps) between the lens and the TVs
+    const clearLens = (w, S, len) => { w.focus = S.screenAt(-1).toArray(); w.dof = { aperture: 14, max: 9 }; const b = new THREE.Box3(), v = new THREE.Vector3(); const props = w.scene.children.filter((o) => (o.isMesh || o.isGroup) && o.name !== 'crowd' && !S.screens.meshes.some((m) => m.parent === o) && b.setFromObject(o).getSize(v).length() < 6); unblock(w, props, S.screenAt(-1).toArray(), len, { near: 0.85, width: 1.4 }); };
+    // the crowd watching the wall: backs to us, looking up at the screens
+    const watchers = (w, S) => {
+      const list = []; let k = 0;
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++, k++) { const lx = -2.9 + c * 0.95 + (r % 2) * 0.45 + ((k * 37) % 7 - 3) * 0.04, lz = 3.4 + r * 0.95; if (lx > 2.2) continue; const p = S.wallPoint(lx, 0, lz); list.push({ look: crowdLooks[k % crowdLooks.length], at: [p.x, 0, p.z], expr: 'worried', back: true }); }
+      return people(w, list);
+    };
     const people = (w, list) => { const c = crowd(list); w.scene.add(c.group); w.onUpdate((t, ww) => c.update(t, ww.camera)); return c; };
     return [
       { word: 191, beat: 197, trans: 'whip-left', name: 'screens everywhere', build(s) {
-        const { w, S } = square();
-        people(w, crowdAt(40).map((p, k) => ({ look: crowdLooks[k % crowdLooks.length], at: p, expr: k % 3 ? 'worried' : 'nervous' })));
-        w.onUpdate((t) => S.screens.meshes.forEach((m, i) => { m.material.color.setScalar(1.05 * (0.85 + 0.15 * Math.sin(t * 23 + i * 2))); }));
-        w.cameraFn = shotCam(K([-3.2, 1.5, -2.2], [-9.5, 4.0, -11], 54), K([-4.6, 1.8, -4.2], [-9.5, 4.2, -11], 50), { at: 0.2, dur: (s.to - s.from) - 0.3, shake: [{ t: at(193)(s), amp: 0.3, dur: 0.3 }, { t: at(198)(s), amp: 0.3, dur: 0.3 }] });
+        // open tight on one TV, a politician shouting under BREAKING NEWS; pull back to the whole wall of them, all
+        // talking at once, and the frightened crowd watching from below
+        const { w, S } = square(), len = s.to - s.from;
+        const tvs = newsWall(w, S, { from: s.from });
+        watchers(w, S);
+        const n = S.wallNormal, P = S.screenAt(4), C = S.screenAt(-1);
+        const A = K([P.x + n.x * 3.7, P.y - 0.1, P.z + n.z * 3.7], [P.x, P.y - 0.05, P.z], 46), B = K([C.x + n.x * 11.5, 2.9, C.z + n.z * 11.5], [C.x, 3.45, C.z], 52);
+        w.cameraFn = shotCam(A, B, { at: 0.55, dur: len - 0.75, ease: 'inOut', shake: [{ t: at(197)(s), amp: 0.12, dur: 0.25 }] });
+        clearLens(w, S, len);
         return w; } },
       { word: 201, beat: 201, name: 'fear', build(s) {
+        // every screen cuts to the same red alert at once; the lens slams toward the wall
         const { w, S } = square();
-        people(w, crowdAt(48).map((p, k) => ({ look: crowdLooks[k % crowdLooks.length], at: p, expr: 'nervous' })));
-        w.cameraFn = shotCam(K([3.8, 3.4, -2.0], [6, 4.4, -6.5], 52), K([4.6, 4.0, -3.6], [6.1, 4.5, -6.3], 40), { at: 0.02, dur: 0.4, ease: 'snap', shake: [{ t: 0.1, amp: 0.8, dur: 0.6 }] });
+        newsWall(w, S, { from: s.from, alert: 0 });
+        watchers(w, S);
+        const n = S.wallNormal, C = S.screenAt(-1);
+        w.cameraFn = shotCam(K([C.x + n.x * 8.5, 2.4, C.z + n.z * 8.5], [C.x, 3.7, C.z], 52), K([C.x + n.x * 6.2, 2.9, C.z + n.z * 6.2], [C.x, 3.75, C.z], 46), { at: 0.02, dur: 0.35, ease: 'snap', shake: [{ t: 0.08, amp: 0.3, dur: 0.45 }] });
+        clearLens(w, S, s.to - s.from);
         return w; } },
       { word: 202, beat: 204, name: 'without us', build(s) {
         const { w, S } = square();
@@ -337,8 +386,9 @@ const SHOTS = onWords(WORDS, [
         const ch = card(w, CHILD, [0.45, 0, -0.75], { pose: 'hold', expr: 'determined', marks: { turn: -0.5 } }); ch.group.scale.setScalar(0.68);
         // the map between your hands and hers; on "do" it tears in two, the halves pulled apart
         const tex = worldMapTex(), tear = at(240)(s);
-        const halves = [0, 1].map((k) => { const tx = tex.clone(); tx.repeat.set(0.5, 1); tx.offset.set(k * 0.5, 0); tx.needsUpdate = true; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.32), L('#ffffff', { map: tx, emissive: '#ffffff', emissiveMap: tx, emissiveIntensity: 0.75, side: THREE.DoubleSide })); m.castShadow = true; w.scene.add(m); return m; });
-        w.onUpdate((t) => { const k = ramp(t, tear, tear + 0.45); halves.forEach((m, i) => { const sd = i ? 1 : -1; m.position.set(0.03 + sd * (0.16 + 0.2 * k), 0.68 - (i ? 0.06 : 0) * k, -0.4); m.rotation.set(0, sd * 0.35 * k, sd * 0.22 * k); }); });
+        // the map tears along a ragged zig-zag; the halves pull apart, one in your hand, one in hers
+        const halves = tornHalves(0.64, 0.32, { seed: 8 }).map((geo) => { const m = new THREE.Mesh(geo, L('#ffffff', { map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.75, side: THREE.DoubleSide })); m.castShadow = true; w.scene.add(m); return m; });
+        w.onUpdate((t) => { const k = ramp(t, tear, tear + 0.45); halves.forEach((m, i) => { const sd = i ? 1 : -1; m.position.set(0.03 + sd * 0.2 * k, 0.68 - (i ? 0.06 : 0) * k, -0.4); m.rotation.set(0, sd * 0.35 * k, sd * 0.22 * k); }); });
         // underneath: the glowing map of rivers spreading across the cobbles
         S.glowMap.material.map = riverMapTex(); S.glowMap.material.needsUpdate = true;
         w.onUpdate((t) => { const k = ramp(t, tear + 0.1, tear + 1.6); S.glowMap.visible = k > 0.01; S.glowMap.scale.set(0.3 + 9 * k, 1, 0.3 + 9 * k); S.glowMap.position.set(0, 0.012, -0.7); });
@@ -554,10 +604,7 @@ function hud(x, t) {
   if (t >= T(191) - 0.1 && t < T(202) - 0.1) {
     const g = 0.35 + 0.65 * Math.max(0, Math.sin(t * 7)) ** 4;
     any = drawClock(x, { time: hms(7 * 3600 + 18 * 60 + 52 - Math.floor((t - T(191)) * (Math.sin(t * 3) > 0 ? 1 : 0))), glitch: g, t }) || any;
-    if (t >= T(193)) any = drawHeadline(x, 'CHAOS', { y: 600, k: ramp(t, T(193), T(193) + 0.2), tilt: -0.07 }) || any;
-    if (t >= T(197)) any = drawHeadline(x, 'PANIC', { y: 820, k: ramp(t, T(197), T(197) + 0.2), tilt: 0.05, color: '#b80f1a' }) || any;
-    if (t >= T(201) - 0.08) any = drawHeadline(x, 'COLLAPSE', { y: 1040, k: ramp(t, T(201) - 0.08, T(201) + 0.12), tilt: -0.04, color: '#e0101e' }) || any;
-  }
+      }
   // the decree: 00:08:41, red, ticking
   if (t >= T(226) - 0.1 && t < T(247) - 0.1) any = drawClock(x, { time: hms(8 * 60 + 41 - (t - T(226))), red: true, alpha: ramp(t, T(226), T(226) + 0.3), scale: 1 + 0.04 * Math.max(0, Math.sin((t - T(226)) * Math.PI * 2)) ** 8, t }) || any;
   // Watershed Democracy
