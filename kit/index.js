@@ -9,6 +9,8 @@ export * from './camera.js';
 export * from './caption.js';
 export * from './card.js';
 export * from './core.js';
+export * from './crowd.js';
+export * from './figure.js';
 export * from './geom.js';
 export * from './fx.js';
 export * from './light.js';
@@ -211,9 +213,11 @@ function transCam(tr, side, progressOf, world) {
  * Worlds are built lazily on first use; at most KEEP_WORLDS stay built. Motion-blur sub-frames stay in the frame's shot.
  * Captions come from `words` (captions(), with `emphasize` word indices in yellow) unless a shot sets `caption` (a string,
  * or (tLocal, t) → string) or the film sets `caption` (a function of chapter t, or false for none).
+ * `hud` (ctx, t, { shot, index, local }) → true when it drew: a full-frame 2D layer under the caption (a clock, a
+ * headline, an end card); a shot may carry its own hud(ctx, tLocal, t) too.
  * Returns the scene factory: async (canvas, { width, height, fps, blur, probe }) → { render(t), timing(), probeFrame() }.
  */
-export function film({ shots, words = [], caption, emphasize = [] } = {}) {
+export function film({ shots, words = [], caption, emphasize = [], hud = null } = {}) {
   checkShots(shots);
   const auto = captions(words, { emphasize });
   const capFn = typeof caption === 'function' ? caption : caption === false ? () => '' : auto;
@@ -245,6 +249,12 @@ export function film({ shots, words = [], caption, emphasize = [] } = {}) {
       if (capFn === auto) { const c = auto.at(t); w.captionPop = { age: c.age, emph: c.emph }; return c.text; }
       w.captionPop = null; return capFn(t);
     };
+    // the HUD: film({ hud: (ctx, t, { shot, index, local }) => drawn? }) and/or a shot's own hud(ctx, tLocal, t)
+    const hudFor = (t, i) => {
+      const s = shots[i];
+      if (!hud && !s.hud) return null;
+      return (ctx) => { let any = false; if (hud) any = !!hud(ctx, t, { shot: s, index: i, local: t - s.from }) || any; if (s.hud) any = !!s.hud(ctx, t - s.from, t) || any; return any; };
+    };
     worldFor(0);                           // build (and compile) the first shot while the page waits
     return {
       render(t) {
@@ -257,7 +267,7 @@ export function film({ shots, words = [], caption, emphasize = [] } = {}) {
           const s = shots[i], w = worldFor(i);
           w.camMod = null;
           const text = captionFor(s, t, w); w.caption = () => text;
-          return core.renderFrame(w, t - s.from, { blur });
+          return core.renderFrame(w, t - s.from, { blur, hud: hudFor(t, i) });
         }
         const tr = trans[B], c = shots[B].from, p = (t - (c - tr.half)) / (2 * tr.half);
         const wa = worldFor(A), wb = worldFor(B), sa = shots[A], sb = shots[B];
@@ -279,7 +289,7 @@ export function film({ shots, words = [], caption, emphasize = [] } = {}) {
         }
         const s = main === wa ? sa : sb;
         const text = captionFor(s, t, main); main.caption = () => text;
-        return core.renderFrame(main, t - s.from, { blur, mix: { world: other, t: other ? t - (other === wa ? sa : sb).from : 0, k, blur: mixBlur, radial, dip } });
+        return core.renderFrame(main, t - s.from, { blur, hud: hudFor(t, main === wa ? A : B), mix: { world: other, t: other ? t - (other === wa ? sa : sb).from : 0, k, blur: mixBlur, radial, dip } });
       },
       /** The shot index and shot-local time at chapter time t (for checks and storyboards). */
       shotAt(t) { const i = shotAt(t); return { i, local: t - shots[i].from, shot: shots[i] }; },

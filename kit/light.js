@@ -37,6 +37,8 @@ export const LIT = {
     exterior: { ev: -0.3, contrast: 1.22, sat: 1.12, bloomThr: 0.75, bloomK: 0.6 },
     interior: { ev: 0.0, contrast: 1.06, sat: 1.04, bloomThr: 0.85, bloomK: 0.45 },
     night: { ev: 0.45, contrast: 1.04, sat: 1.06, bloomThr: 0.8, bloomK: 0.5, mul: [0.95, 0.98, 1.06], add: [0.0, 0.004, 0.016] },
+    // a dark, rich interior lit by pools and candles (The Emperor's hall)
+    hall: { ev: -0.15, contrast: 1.2, sat: 1.1, bloomThr: 0.85, bloomK: 0.5, mul: [1.02, 0.99, 0.97], add: [0.002, 0.002, 0.006] },
   },
 };
 

@@ -79,7 +79,25 @@ export class World {
 const fsVert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const passMat = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: fsVert, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
 
-const ACCUM = `uniform sampler2D t; uniform float w; varying vec2 vUv; void main(){ gl_FragColor = texture2D(t, vUv) * w; }`;
+// accumulate one sub-frame; with ink on, first draw ink lines where the depth jumps (silhouettes and creases): the second
+// difference of 1/z is zero across any flat surface and large at an edge, so floors and walls stay clean while every
+// object gets a drawn outline that thins out with distance
+const ACCUM = `uniform sampler2D t; uniform float w; uniform sampler2D tDepth; uniform float inkK; uniform vec2 px; uniform float near; uniform float far; uniform vec3 inkCol; uniform float inkW; uniform float inkFar;
+varying vec2 vUv;
+float invZ(vec2 uv){ float d = texture2D(tDepth, uv).x; return (far - d * (far - near)) / (near * far); }
+void main(){
+  vec4 c = texture2D(t, vUv);
+  if (inkK > 0.0) {
+    vec2 o = px * inkW;
+    float wc = invZ(vUv);
+    float lap = max(abs(invZ(vUv + vec2(o.x, 0.0)) + invZ(vUv - vec2(o.x, 0.0)) - 2.0 * wc), abs(invZ(vUv + vec2(0.0, o.y)) + invZ(vUv - vec2(0.0, o.y)) - 2.0 * wc));
+    float lap2 = max(abs(invZ(vUv + o) + invZ(vUv - o) - 2.0 * wc), abs(invZ(vUv + vec2(o.x, -o.y)) + invZ(vUv - vec2(o.x, -o.y)) - 2.0 * wc));
+    float e = smoothstep(0.06, 0.22, max(lap, lap2) / max(wc, 1e-7));
+    e *= exp(-(1.0 / max(wc, 1e-7)) / inkFar);
+    c.rgb = mix(c.rgb, inkCol, e * inkK);
+  }
+  gl_FragColor = c * w;
+}`;
 // bloom prefilter: glow mask × colour, soft threshold 0.9, 2×2 box down-sample
 // lit look: plus every pixel brighter than allThr after the exposure (the Blender bloom), weighted allK / glow strength
 const PRE = `uniform sampler2D t; uniform vec2 px; uniform float thr; uniform float allThr; uniform float allK; uniform float expo; varying vec2 vUv;
@@ -152,7 +170,7 @@ void main(){
 }`;
 // the finish: one or two graded worlds (a transition), a directional or radial blur along the transition's motion,
 // a dip to a colour, vignette, film grain, dither, then the caption on top
-const FINISH = `uniform sampler2D tA; uniform sampler2D tB; uniform sampler2D tCap;
+const FINISH = `uniform sampler2D tA; uniform sampler2D tB; uniform sampler2D tCap; uniform sampler2D tHud; uniform float hudOn;
 uniform float mixK; uniform vec2 blurV; uniform float radial; uniform vec3 dipCol; uniform float dipK;
 uniform float vig; uniform float grain; uniform float seed; uniform vec4 capRect; uniform float capOn;
 varying vec2 vUv;
@@ -174,6 +192,7 @@ void main(){
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c += (h12(floor(gl_FragCoord.xy * 0.5) + seed * 17.31) - 0.5) * grain * (1.0 - 0.7 * l);
   c += (h12(gl_FragCoord.xy + seed) - 0.5) / 255.0;
+  if (hudOn > 0.5) { vec4 hd = texture2D(tHud, vUv); c = mix(c, hd.rgb, hd.a); }
   if (capOn > 0.5 && vUv.x >= capRect.x && vUv.x <= capRect.z && vUv.y >= capRect.y && vUv.y <= capRect.w) {
     vec4 k = texture2D(tCap, vec2((vUv.x - capRect.x) / (capRect.z - capRect.x), (vUv.y - capRect.y) / (capRect.w - capRect.y)));
     c = mix(c, k.rgb, k.a);
@@ -186,7 +205,10 @@ export const GRADES = {
   exterior: { exposure: 1.0, sat: 1.12, contrast: 1.2 },
   interior: { exposure: 1.0, sat: 1.05, contrast: 1.08 },
   night: { exposure: 1.0, sat: 1.15, contrast: 1.1 },
+  hall: { exposure: 1.0, sat: 1.12, contrast: 1.12 },
 };
+/** Ink outlines over the 3D world (world.ink overrides, false for none): strength, width in pixels, fade distance in m. */
+export const INK = { k: 0.85, width: 1.6, far: 90, color: '#1d1b22' };
 /** The finishing look over every frame: vignette (corner darkening) and film grain (amplitude in 0..1). */
 export const FINISH_LOOK = { vignette: 0.22, grain: 0.035 };
 
@@ -255,7 +277,7 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
   const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); fsQuad.frustumCulled = false; fsScene.add(fsQuad);
   const fsPass = (mat, target, clear = true) => { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.autoClear = clear; renderer.render(fsScene, fsCam); renderer.autoClear = true; };
 
-  const accumMat = passMat(ACCUM, { t: { value: null }, w: { value: 1 } }, {
+  const accumMat = passMat(ACCUM, { t: { value: null }, w: { value: 1 }, tDepth: { value: depthTexture }, inkK: { value: 0 }, px: { value: new THREE.Vector2(1 / W, 1 / H) }, near: { value: 0.1 }, far: { value: 1500 }, inkCol: { value: new THREE.Color('#1d1b22') }, inkW: { value: 1.5 }, inkFar: { value: 90 } }, {
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, transparent: true });
   const preMat = passMat(PRE, { t: { value: null }, px: { value: new THREE.Vector2(1 / W, 1 / H) }, thr: { value: 0.9 }, allThr: { value: 1 }, allK: { value: 0 }, expo: { value: 1 } });
   const blurMat = passMat(BLUR9, { t: { value: null }, dir: { value: new THREE.Vector2() } });
@@ -264,12 +286,16 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
   const gatherMat = passMat(DOF_GATHER, { tSrc: { value: null }, px: { value: new THREE.Vector2(1 / W, 1 / H) }, ...cocU() });
   const dofMixMat = passMat(DOF_MIX, { tSrc: { value: null }, tBlur: { value: rtHalfDof.texture }, ...cocU() });
   const cap = captionLayer({ font: captionFont });
+  // the HUD: a full-frame 2D layer over the picture, under the caption (a clock, headlines, counters, an end card)
+  const hudCanvas = document.createElement('canvas'); hudCanvas.width = W; hudCanvas.height = H;
+  const hudCtx = hudCanvas.getContext('2d');
+  const hudTex = new THREE.CanvasTexture(hudCanvas); hudTex.colorSpace = THREE.NoColorSpace; hudTex.generateMipmaps = false; hudTex.minFilter = THREE.LinearFilter;
   const gradeMat = passMat(GRADE, {
     tSrc: { value: null }, tB1: { value: rtA.texture }, tB2: { value: rtB.texture },
     sat: { value: 1.12 }, contrast: { value: 1.2 }, bloomK: { value: 0.9 },
     toneMappingExposure: { value: 1 }, mode: { value: 0 }, expo: { value: 1 }, gMul: { value: new THREE.Vector3(1, 1, 1) }, gAdd: { value: new THREE.Vector3() } });
   const finishMat = passMat(FINISH, {
-    tA: { value: rtG[0].texture }, tB: { value: rtG[1].texture }, tCap: { value: cap.texture }, mixK: { value: 0 }, blurV: { value: new THREE.Vector2() }, radial: { value: 0 },
+    tA: { value: rtG[0].texture }, tB: { value: rtG[1].texture }, tCap: { value: cap.texture }, tHud: { value: hudTex }, hudOn: { value: 0 }, mixK: { value: 0 }, blurV: { value: new THREE.Vector2() }, radial: { value: 0 },
     dipCol: { value: new THREE.Vector3(1, 1, 1) }, dipK: { value: 0 }, vig: { value: FINISH_LOOK.vignette }, grain: { value: FINISH_LOOK.grain }, seed: { value: 0 },
     capRect: { value: cap.rect }, capOn: { value: 0 } });
 
@@ -283,7 +309,12 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
     let src;
     renderer.shadowMap.autoUpdate = false;
     const dofOn = !!(world.dof && world.dof.aperture > 0);
-    if (N === 1) {
+    // ink outlines (world.ink, default on: { k, width px, far m }): drawn per sub-frame from that sub-frame's depth
+    const ink = world.ink === false ? null : { ...INK, ...(world.ink || {}) };
+    const au = accumMat.uniforms;
+    au.inkK.value = ink ? ink.k : 0;
+    if (ink) { au.inkW.value = ink.width; au.inkFar.value = ink.far; au.inkCol.value.set(ink.color); au.near.value = world.camera.near; au.far.value = world.camera.far; }
+    if (N === 1 && !ink) {
       world.update(t); renderer.shadowMap.needsUpdate = true;
       rtScene.resolveDepthBuffer = dofOn;                 // depth is read back only for depth of field
       renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(world.scene, world.camera);
@@ -294,7 +325,7 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
       for (let k = 0; k < N; k++) {
         world.update(t + (k / N) * SHUTTER);
         renderer.shadowMap.needsUpdate = k === 0;       // the sun barely moves inside one shutter: shadows drawn once per frame
-        rtScene.resolveDepthBuffer = dofOn && k === N - 1;   // depth of field reads the last sub-frame's depth only
+        rtScene.resolveDepthBuffer = !!ink || (dofOn && k === N - 1);   // ink reads every sub-frame's depth; depth of field the last
         renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(world.scene, world.camera);
         accumMat.uniforms.t.value = rtScene.texture; fsPass(accumMat, rtAccum, false);   // autoClear off: keep the running sum
       }
@@ -336,7 +367,7 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
    * blended in at weight k, plus `blur` [x, y] (a directional blur, uv units), `radial` (zoom blur), `dip` { color, k }.
    * Returns { pixels, ms, calls, triangles, subframes } (pixels null when presenting).
    */
-  function renderFrame(world, t, { blur = 'standard', read = !present, mix = null } = {}) {
+  function renderFrame(world, t, { blur = 'standard', read = !present, mix = null, hud = null } = {}) {
     const N = BLUR[blur] ?? 1;
     renderer.info.reset();
     const t0 = performance.now();
@@ -354,6 +385,8 @@ export function createCore({ canvas, msaa = 4, captionFont = 'Montserrat', prese
     fu.seed.value = (t * 37.17) % 97;
     const text = world.caption(t) || '';
     fu.capOn.value = cap.set(text, world.captionPop || {}) ? 1 : 0;
+    fu.hudOn.value = 0;
+    if (hud) { hudCtx.setTransform(1, 0, 0, 1, 0, 0); hudCtx.clearRect(0, 0, W, H); if (hud(hudCtx)) { hudTex.needsUpdate = true; fu.hudOn.value = 1; } }
     fsPass(finishMat, rtOut);                                    // rtOut null = the canvas itself
     if (read && rtOut) renderer.readRenderTargetPixels(rtOut, 0, 0, W, H, outBuf);
     renderer.setRenderTarget(null);

@@ -196,3 +196,50 @@ export function animateFx(world) {
   world.onUpdate((t, w) => { for (const o of list) o.userData.update(t, w.camera); });
   return list.length;
 }
+
+/**
+ * Turn to dust: at t0 the target vanishes into tumbling stone chunks that fall and settle on the floor, inside a puff of
+ * grey dust. target: a card (its figure's area) or any Object3D (its bounding box). Pair it with the card's stone swap
+ * (`card.swaps([{ t: t0 - 0.8, marks: { stone: 0.6 } }, { t: t0 - 0.35, marks: { stone: 1 } }])`) so it greys and cracks first.
+ */
+export function crumble({ target, t0 = 1, color = '#9a958d', n = 90, size = 0.11, floor = null, seed = 4, dust = true } = {}) {
+  const g = new THREE.Group(); g.name = 'crumble';
+  const R = rng(seed), card = target.group && target.cfg ? target : null, obj = card ? card.group : target;
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  if (card) { const p = obj.position; box.set(new THREE.Vector3(p.x - 0.36, p.y + 0.02, p.z - 0.05), new THREE.Vector3(p.x + 0.36, p.y + 1.72, p.z + 0.05)); }
+  else box.setFromObject(obj);
+  const fl = floor ?? box.min.y, ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const geo = new THREE.DodecahedronGeometry(1, 0);
+  const mat = new THREE.MeshLambertMaterial({ color });
+  const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; g.add(m);
+  const P = Array.from({ length: n }, () => {
+    const p0 = new THREE.Vector3(box.min.x + R() * sz.x, box.min.y + R() * sz.y, box.min.z + R() * sz.z);
+    const out = p0.clone().sub(ctr).setY(0).normalize();
+    return { p0, v: new THREE.Vector3(out.x * (0.3 + R() * 0.9), 0.2 + R() * 1.2, out.z * (0.3 + R() * 0.9) + (R() - 0.5) * 0.6), s: size * (0.45 + R() * 0.9), spin: new THREE.Vector3(R() * 9, R() * 9, R() * 9), delay: (1 - (p0.y - box.min.y) / Math.max(0.01, sz.y)) * 0.18 };
+  });
+  const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+  let puff = null;
+  if (dust) { puff = puffCloud({ at: [ctr.x, fl, ctr.z], r: Math.max(sz.x, sz.z) * 0.9 + 0.4, h: sz.y * 0.8, n: 26, size: 0.7, color: '#c9c3b8', shade: '#8f8a82', keys: [[0, 0], [t0, 0], [t0 + 0.25, 0.85], [t0 + 2.4, 0.25]], seed }); g.add(puff); }
+  g.userData.update = (t, cam) => {
+    obj.visible = t < t0;
+    if (puff) puff.userData.update(t, cam);
+    P.forEach((c, i) => {
+      const u = t - t0 - c.delay;
+      if (t < t0) { mm.makeScale(0, 0, 0); m.setMatrixAt(i, mm); return; }
+      const tt = Math.max(0, u);
+      pos.copy(c.p0).addScaledVector(c.v, tt); pos.y -= 0.5 * 9.8 * tt * tt;
+      const land = fl + c.s * 0.6;
+      let rot = tt;
+      if (pos.y < land) {                       // settled: where it hit the floor, a little slide
+        const tl = (c.v.y + Math.sqrt(c.v.y * c.v.y + 2 * 9.8 * Math.max(0, c.p0.y - land))) / 9.8;
+        pos.copy(c.p0).addScaledVector(c.v, tl); pos.y = land; rot = tl;
+      }
+      e.set(c.spin.x * rot, c.spin.y * rot, c.spin.z * rot); q.setFromEuler(e);
+      mm.compose(pos, q, sc.setScalar(c.s)); m.setMatrixAt(i, mm);
+    });
+    m.instanceMatrix.needsUpdate = true;
+  };
+  g.userData.update(0);
+  return g;
+}
