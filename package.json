@@ -1,0 +1,16 @@
+{
+  "name": "3d-cutout-shorts-threejs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Animated story Shorts: flat card characters in a code-built 3D world, rendered with three.js to a 1080x1920 mp4.",
+  "scripts": {
+    "setup": "node tools/setup.mjs",
+    "render": "node tools/render.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "@puppeteer/browsers": "3.3.1",
+    "ffmpeg-static": "5.3.0"
+  }
+}

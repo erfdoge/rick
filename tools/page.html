@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>3D cutout render worker</title>
+<style>html,body{margin:0;background:#111;color:#ddd;font:14px sans-serif}canvas{display:block;max-height:96vh}</style>
+<script>
+  (() => { const s = new URLSearchParams(location.search).get('server'); if (!s) return;
+    const send = (m) => fetch(s + '/error', { method: 'POST', body: m });
+    addEventListener('error', (e) => send(String(e.message) + ' @ ' + e.filename + ':' + e.lineno));
+    addEventListener('unhandledrejection', (e) => send(String(e.reason && e.reason.stack || e.reason))); })();
+</script>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/","cutout":"/kit/index.js"}}</script>
+<script type="module">
+// Render worker. With ?server= it pulls jobs from the render tool and posts raw RGBA frames back (no debugger attached).
+// Without ?server= it shows one frame: page.html?t=12.5&blur=off (open it from `node tools/render.mjs <video> --serve`).
+const q = new URLSearchParams(location.search);
+const S = q.get('server'), WID = q.get('w') || '0';
+const font = new FontFace('Montserrat', 'url(/fonts/montserrat-latin-900-normal.woff2)', { weight: '900' });
+await font.load(); document.fonts.add(font);
+const mod = await import('/video/scene.js');
+const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
+const post = (p, body, json = false) => fetch(`${S}${p}`, { method: 'POST', body: json ? JSON.stringify(body) : body });
+
+if (!S) {
+  const sc = await mod.default(cv, { blur: q.get('blur') || 'off', present: true, look: q.get('look') || 'lit' });
+  document.body.appendChild(cv); sc.render(parseFloat(q.get('t') || '1'));
+} else {
+  try {
+    let sc = null, blurNow = null;
+    const scene = async (blur) => { if (blur !== blurNow) { sc = await mod.default(cv, { blur, present: false, look: q.get('look') || 'lit' }); blurNow = blur; } return sc; };
+    await post('/hello', { w: WID, gpu: (await scene('off')).core.gpu, duration: sc.timing().duration, shots: sc.shots.map((s) => [s.from, s.to]) }, true);
+    const times = [];
+    for (;;) {
+      const job = await (await fetch(`${S}/next?w=${WID}`)).json();
+      if (job.type === 'done') break;
+      if (job.type === 'warm') { const s = await scene(job.blur); s.render(job.t); await (await post(`/warm?w=${WID}`, '')).text(); continue; }
+      if (job.type === 'frame') {
+        const s = await scene(job.blur);
+        const r = s.render(job.t);
+        times.push(r.ms);
+        await post(`/frame?f=${job.f}`, r.pixels);
+      }
+      if (job.type === 'audit') { const s = await scene('off'); await post('/stat', { kind: 'audit', audit: s.audit({ step: 0.25 }) }, true); }
+    }
+    await post('/report', { w: WID, times }, true);
+  } catch (e) { await post('/error', String(e && e.stack || e)); }
+}
+</script>
+<body></body>

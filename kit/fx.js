@@ -1,0 +1,191 @@
+// Effects any story can use, all code-built and driven by time so any frame can be drawn in any order:
+// steam/smoke clouds that grow, sound rings that spread or bounce, engine flames, falling debris, bubbles, a lattice tower.
+import * as THREE from 'three';
+import { glow, blendKeepAlpha } from './core.js';
+import { merge } from './geom.js';
+import { rng } from './textures.js';
+
+const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+
+/** A cylinder strut from p to q (Vector3), radius r: for lattices, rails and pipes. */
+export function strut(p, q, r = 0.05, seg = 6) {
+  const len = p.distanceTo(q), g = new THREE.CylinderGeometry(r, r, len, seg);
+  g.applyMatrix4(new THREE.Matrix4().compose(p.clone().add(q).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.clone().sub(p).normalize()), new THREE.Vector3(1, 1, 1)));
+  return g;
+}
+
+/**
+ * A square lattice tower (a launch tower, a crane, a pylon): four posts w apart, `levels` X-braced bays up to height h,
+ * with floor decks every `deckEvery` bays. Returns one merged Mesh in `color` (instanced struts would cost more draw calls).
+ */
+export function latticeTower({ w = 4, h = 30, levels = 10, color = '#e2552b', r = 0.14, deckEvery = 3, deckColor = '#8a8f99' } = {}) {
+  const parts = [], decks = [], s = w / 2, V = (x, y, z) => new THREE.Vector3(x, y, z), dy = h / levels;
+  for (const [x, z] of [[s, s], [s, -s], [-s, s], [-s, -s]]) parts.push(strut(V(x, 0, z), V(x, h, z), r));
+  for (let i = 0; i < levels; i++) {
+    const y0 = i * dy, y1 = y0 + dy;
+    const faces = [[[-s, s], [s, s]], [[s, s], [s, -s]], [[s, -s], [-s, -s]], [[-s, -s], [-s, s]]];
+    for (const [[ax, az], [bx, bz]] of faces) {
+      parts.push(strut(V(ax, y0, az), V(bx, y1, bz), r * 0.55), strut(V(bx, y0, bz), V(ax, y1, az), r * 0.55), strut(V(ax, y1, az), V(bx, y1, bz), r * 0.7));
+    }
+    if (i % deckEvery === deckEvery - 1) decks.push(new THREE.BoxGeometry(w + 0.4, 0.18, w + 0.4).translate(0, y1, 0));
+  }
+  const g = new THREE.Group(); g.name = 'lattice-tower';
+  const m = new THREE.Mesh(merge(parts), new THREE.MeshLambertMaterial({ color })); m.castShadow = m.receiveShadow = true; g.add(m);
+  if (decks.length) { const d = new THREE.Mesh(merge(decks), new THREE.MeshLambertMaterial({ color: deckColor })); d.castShadow = d.receiveShadow = true; g.add(d); }
+  return g;
+}
+
+/**
+ * A billowing cloud of puffs (steam, smoke, dust). `keys` = [[t, amount 0..1], …] grows and shrinks it; puffs rise and
+ * roll outward from `at` over radius r and height h. Lit white (or `color`) like the cartoon clouds, a little glow.
+ */
+export function puffCloud({ at = [0, 0, 0], r = 8, h = 6, n = 60, size = 2.2, color = '#f4f6fa', shade = '#aebfe6', keys = [[0, 1]], seed = 3, roll = 0.25 } = {}) {
+  const R = rng(seed), geo = new THREE.IcosahedronGeometry(1, 2);
+  // part 3: white with a cool shaded side (the emissive floor is a cool blue, so the shade never goes clay-brown)
+  const mat = glow(new THREE.MeshLambertMaterial({ color, emissive: shade, emissiveIntensity: 0.55 }), 0.15);
+  const m = new THREE.InstancedMesh(geo, mat, n); m.name = 'puff-cloud'; m.castShadow = true; m.receiveShadow = true;
+  const P = Array.from({ length: n }, () => ({ a: R() * Math.PI * 2, d: Math.sqrt(R()), y: R(), s: 0.55 + R() * 0.8, ph: R() * 6 }));
+  const amount = (t) => { let v = keys[0][1]; for (let i = 0; i < keys.length; i++) { const [tk, vk] = keys[i]; if (t >= tk) { const nx = keys[i + 1]; v = nx ? vk + (nx[1] - vk) * smooth(tk, nx[0], t) : vk; } } return v; };
+  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+  const update = (t) => {
+    const k = Math.max(0, amount(t));
+    P.forEach((p, i) => {
+      const grow = Math.min(1, k * 1.2 - p.d * 0.2), d = p.d * r * (0.35 + 0.65 * k), a = p.a + roll * t * 0.1;
+      pos.set(at[0] + Math.cos(a) * d, at[1] + p.y * h * k + Math.sin(t * 0.8 + p.ph) * 0.15 * size, at[2] + Math.sin(a) * d);
+      const s = Math.max(0, grow) * size * p.s * (1 + 0.06 * Math.sin(t * 1.3 + p.ph));
+      sc.setScalar(Math.max(1e-4, s)); mx.compose(pos, q, sc); m.setMatrixAt(i, mx);
+    });
+    m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere();
+  };
+  update(0); m.userData.update = update;
+  return m;
+}
+
+/**
+ * Sound rings: flat glowing rings that spread from `at` (a bell's ring, an engine's roar). mode 'spread' (they fly out and
+ * fade), 'bounce' (they hit a surface at y = `floor` and come back up), 'fizzle' (small, short, soft). Active t0…t1.
+ */
+export function soundRings({ at = [0, 0, 0], t0 = 0, t1 = 3, every = 0.35, color = '#ffffff', r0 = 1, r1 = 9, life = 1.1, mode = 'spread', vy = -6, floor = 0, k = 1.6 } = {}) {
+  const g = new THREE.Group(); g.name = 'sound-rings';
+  const n = Math.ceil(life / every) + 1, rings = [];
+  for (let i = 0; i < n; i++) {
+    const mat = blendKeepAlpha(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), transparent: true, side: THREE.DoubleSide, fog: false }), true);
+    const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.018, 6, 72), mat); m.rotation.x = Math.PI / 2; g.add(m); rings.push(m);
+  }
+  const fiz = mode === 'fizzle';
+  g.userData.update = (t) => {
+    rings.forEach((m, i) => {
+      const born = t0 + (Math.floor((t - t0) / every) - i) * every, age = t - born;
+      if (t < t0 || born > t1 || born < t0 || age < 0 || age > life) { m.visible = false; return; }
+      m.visible = true; const u = age / life;
+      const r = fiz ? r0 + (r1 * 0.35 - r0) * u : r0 + (r1 - r0) * Math.sqrt(u);
+      let y = at[1] + vy * age;
+      if (mode === 'bounce' && y < floor) y = floor + (floor - y) * 0.8;
+      m.position.set(at[0], y, at[2]); m.scale.setScalar(r);
+      m.material.opacity = (fiz ? 0.45 : 1) * (1 - u) * Math.min(1, age / 0.08);
+    });
+  };
+  g.userData.update(0);
+  return g;
+}
+
+/**
+ * A glowing band of sound round a stack (Blender's "ringing" dry pad): a see-through red band at height at[1], `h` tall,
+ * soft top and bottom with horizontal streaks (the rocket shows through at the edges), inside a wider, fainter glow; it
+ * throbs in radius and brightness at `hz`. Seen from the side it reads as a glowing red streak across the rocket, with
+ * the rocket showing through. Active t0…t1, fading in over 0.25 s.
+ */
+export function soundBand({ at = [0, 0, 0], r = 4, h = 1.6, color = '#ff1428', k = 1.2, t0 = 0, t1 = 99, hz = 7, grow = 0.18, seed = 1 } = {}) {
+  // alpha map: soft top and bottom (u across, v up), broken into streaks along the band
+  const W = 256, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const R = rng(seed + 40), img = x.createImageData(W, H), rows = [];
+  for (let j = 0; j < H; j++) rows.push(0.8 + 0.2 * R());
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const v = Math.abs(j / (H - 1) - 0.5) * 2, soft = Math.min(1, 1.6 * Math.pow(Math.max(0, 1 - v), 0.9));
+    const streak = rows[j] * (0.88 + 0.12 * Math.sin(i / W * Math.PI * 2 * (3 + (j % 5)) + j));
+    const a = Math.min(255, 255 * soft * streak); const o = (j * W + i) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = a; img.data[o + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping;
+  const band = (alpha, kk, add) => blendKeepAlpha(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(kk), alphaMap: tex, transparent: true, opacity: alpha, side: THREE.DoubleSide, depthWrite: false, fog: false }), add);
+  const g = new THREE.Group(); g.name = 'sound-band'; g.position.set(...at); g.renderOrder = 2;
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true), band(0.85, k, false));
+  const halo = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, 2.4, 96, 1, true), band(0.3, k, false));
+  g.add(halo, core);
+  g.userData.update = (t) => {
+    const on = t < t0 || t > t1 ? 0 : Math.min(1, (t - t0) / 0.25);
+    g.visible = on > 0.01; if (!g.visible) return;
+    const p = Math.sin((t + seed) * hz * Math.PI * 2);
+    g.scale.set(r * (1 + grow * p), h * (1 + 0.25 * p), r * (1 + grow * p));
+    tex.offset.x = (t * 0.35) % 1;
+    core.material.opacity = on * (0.85 + 0.1 * p); halo.material.opacity = on * (0.28 + 0.08 * p);
+  };
+  g.userData.update(t0);
+  return g;
+}
+
+/** An engine flame: a glowing core cone in an outer cone, flickering; `on` = (t) → 0..1 (how much is lit). */
+export function flame({ len = 4, r = 0.7, on = () => 1, color = '#ffb238', core = '#fff4c2', seed = 1 } = {}) {
+  const g = new THREE.Group(); g.name = 'flame';
+  const outer = new THREE.Mesh(new THREE.ConeGeometry(r, len, 18, 1, true).rotateX(Math.PI).translate(0, -len / 2, 0),
+    glow(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.2), fog: false }), 1));
+  const inner = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, len * 0.6, 14, 1, true).rotateX(Math.PI).translate(0, -len * 0.3, 0),
+    glow(new THREE.MeshBasicMaterial({ color: new THREE.Color(core).multiplyScalar(3), fog: false }), 1));
+  g.add(outer, inner);
+  g.userData.update = (t) => {
+    const k = on(t), f = 1 + 0.12 * Math.sin(t * 47 + seed) + 0.08 * Math.sin(t * 83 + seed * 2);
+    g.visible = k > 0.01; g.scale.set(0.6 + 0.4 * k, k * f, 0.6 + 0.4 * k);
+  };
+  g.userData.update(0);
+  return g;
+}
+
+/** Debris that pops off and falls (tiles, sparks, rubble): n small boxes leaving `from` (a function t → [x,y,z] or a point) from t0 on. */
+export function falling({ from = [0, 10, 0], t0 = 0, every = 0.08, n = 40, size = [0.35, 0.05, 0.35], color = '#1d1f26', spread = 3, g = 9.8, seed = 5 } = {}) {
+  const R = rng(seed), m = new THREE.InstancedMesh(new THREE.BoxGeometry(...size), new THREE.MeshLambertMaterial({ color }), n);
+  m.name = 'falling'; m.castShadow = true;
+  const P = Array.from({ length: n }, (_, i) => ({ t: t0 + i * every * (0.6 + R() * 0.8), v: [(R() - 0.5) * spread, R() * 2, (R() - 0.5) * spread], spin: [R() * 9, R() * 9, R() * 9] }));
+  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3();
+  m.userData.update = (t) => {
+    P.forEach((d, i) => {
+      const a = t - d.t;
+      if (a < 0) { mx.compose(p.set(0, -999, 0), q, zero); m.setMatrixAt(i, mx); return; }
+      const o = typeof from === 'function' ? from(d.t) : from;
+      p.set(o[0] + d.v[0] * a, Math.max(0.03, o[1] + d.v[1] * a - 0.5 * g * a * a), o[2] + d.v[2] * a);
+      const landed = p.y <= 0.031;
+      e.set(landed ? 0 : d.spin[0] * a, d.spin[1] * a, landed ? 0 : d.spin[2] * a); q.setFromEuler(e);
+      mx.compose(p, q, one); m.setMatrixAt(i, mx);
+    });
+    m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere();
+  };
+  m.userData.update(0);
+  return m;
+}
+
+/** Bubbles rising in a box (an aquarium, a pool): n small glossy spheres from y0 to y1 over [x0,x1]×[z0,z1]. */
+export function bubbles({ box = [-1, 1, 0, 2, -0.3, 0.3], n = 40, size = 0.05, speed = 0.6, seed = 9 } = {}) {
+  const [x0, x1, y0, y1, z0, z1] = box, R = rng(seed);
+  const m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), glow(new THREE.MeshLambertMaterial({ color: '#e8f8ff', emissive: '#bfe9ff', emissiveIntensity: 0.4 }), 0.3), n);
+  m.name = 'bubbles';
+  const P = Array.from({ length: n }, () => ({ x: x0 + R() * (x1 - x0), z: z0 + R() * (z1 - z0), o: R(), s: 0.5 + R(), w: R() * 6 }));
+  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+  m.userData.update = (t) => {
+    P.forEach((b, i) => {
+      const u = (b.o + (t * speed) / (y1 - y0)) % 1;
+      p.set(b.x + 0.04 * Math.sin(t * 3 + b.w), y0 + u * (y1 - y0), b.z); sc.setScalar(size * b.s * (0.6 + 0.6 * u));
+      mx.compose(p, q, sc); m.setMatrixAt(i, mx);
+    });
+    m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere();
+  };
+  m.userData.update(0);
+  return m;
+}
+
+/** Run every object's userData.update(t) in a world each frame (fx objects carry one). Call once after building. */
+export function animateFx(world) {
+  const list = [];
+  world.scene.traverse((o) => { if (typeof o.userData.update === 'function') list.push(o); });
+  world.onUpdate((t) => { for (const o of list) o.userData.update(t); });
+  return list.length;
+}
